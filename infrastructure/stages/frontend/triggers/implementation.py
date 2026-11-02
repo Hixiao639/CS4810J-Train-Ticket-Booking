@@ -6,10 +6,9 @@ accepted functional smoke scenarios in regression checks."""
 
 import json
 
-from infrastructure.shared.agent.files import source_paths, editable_sources
+from infrastructure.shared.agent.context import SourceFiles
 from infrastructure.shared.agent.loop import run_file_agent
 from infrastructure.shared.agent.recovery import implementation_task, final_checks, complete_report
-from infrastructure.shared.agent.context import SourceFiles
 from infrastructure.shared.project.entrypoints import selected_path
 from infrastructure.stages.frontend.triggers.e2e_runtime import FIXTURE, prepare_e2e
 from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path
@@ -17,6 +16,7 @@ from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepa
 from infrastructure.stages.frontend.ui.runtime import prepare_frontend
 from infrastructure.stages.frontend.ui.testing import require_green
 from infrastructure.stages.backend.testing import BackendChecks, require_green as require_backend_green
+from infrastructure.stages.backend.context import related_schema
 from infrastructure.stages.frontend.triggers.design import api_ids, trigger_obligations, relevant_pages
 from infrastructure.stages.frontend.triggers.scope import TriggerCheckFailure, model_context
 from infrastructure.shared.project.dependencies import install_dependencies
@@ -74,7 +74,10 @@ resets a real isolated SQLite database before each case. Seed only necessary Giv
 with parameterized SQL and valid values; bind booleans as 0/1. Do not use another API to
 manufacture Given state.
 
-Drive actions through the browser, without mocks or injected UI state. Prefer supplied
+Open each page through its route from page_subtrees with page.goto(route), then wait
+for the page root's data-testid before interacting. If a supplied page does not render
+its root test id, keep that expectation as application feedback instead of choosing a
+different selector. Drive actions through the browser, without mocks or injected UI state. Prefer supplied
 UI IDs for stable selectors. Assert the visible business result with retrying Playwright
 assertions, then check a small persisted business outcome only when necessary. Do not
 assert every DB field, full-table snapshots, exact cookie/hash encodings, generated IDs,
@@ -178,7 +181,21 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
         report["requirements"][rid] = {"status": "GENERATING_TESTS", "triggers": sorted(tids),
             "target_triggers": sorted(targets), "test_path": relative}
         save_json(arc_dir / "frontend_e2e.json", report)
-        with implementation_task(output, report["requirements"][rid], console, "12 / " + rid):
+
+        def salvage_partial():
+            """Keep a failed task only when the app still compiles and earlier suites pass."""
+            if report["requirements"][rid].get("status") != "IMPLEMENTING":
+                return False
+            sync_triggers(output, ui, design, backend, active)
+            prior = [path for key in accepted if (path := test_path(key, output)) and (output / path).is_file()]
+            if prior:
+                regression = checks.tests(prior)
+                if regression["returncode"] or regression.get("failed"):
+                    return False
+            return checks.build()["returncode"] == 0
+
+        with implementation_task(output, report["requirements"][rid], console, "12 / " + rid,
+                salvage=salvage_partial):
             regression_files = [test_path(key, output) for key in [*accepted, rid]]
             sync_triggers(output, ui, design, backend, active)
 
@@ -201,11 +218,18 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                     raise TriggerCheckFailure("Repair invalid E2E tests or affected application sources", behavior) from error
                 return {"typecheck": compiled, "behavior": behavior, "status": status}
 
-            test_context = {**model_context(context), "schema": schema["entities"], "test_path": relative if (output / relative).is_file() else None,
+            test_context = {**model_context(context),
+                "schema": related_schema(schema, [backend["apis"][aid] for aid in sorted(called)]),
+                "test_path": relative if (output / relative).is_file() else None,
                 "max_tests": max_tests}
+            # Supply only the current requirement's pages and the APIs those triggers call.
+            # Earlier versions sent every frontend/backend source on each round, which
+            # dominated token usage without adding context the model could not infer.
+            scoped_pages = [path for pid in sorted(pages) if (path := selected_path(output, "page", pid))]
+            scoped_apis = [path for aid in sorted(called) if (path := selected_path(output, "api", aid))]
             test_workspace = selection.workspace(target=("e2e_test", rid), existing=relative,
                 references=["frontend/src/ui-runtime.ts", FIXTURE, "backend/tests/support/context.ts",
-                    *source_paths(output, "frontend/src"), *source_paths(output, "backend/src")])
+                    *scoped_pages, *scoped_apis])
             agent = run_file_agent(model, TEST_INSTRUCTIONS, test_context,
                 test_workspace, test_gate, max_turns, console, label + " / Test Generation",
                 feedback_filter=lambda value: selection.feedback(test_workspace, value))
@@ -276,11 +300,22 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                     report["requirements"][rid]["status"] = "IMPLEMENTING"
                     task = {**model_context(context),
                         "implementation_paths": prepare_trigger_paths(output, context_tids)}
+                    # Supply only pages reachable from this requirement, the APIs these
+                    # triggers call, and those APIs' DB tables. Local imports expand the
+                    # writable set, and acceptance failures add the sources they name.
+                    scoped_pages = [path for pid in sorted(pages)
+                        if (path := selected_path(output, "page", pid))]
+                    called_apis = {aid: backend["apis"][aid] for aid in sorted(called)}
+                    scoped_apis = [path for aid in sorted(called)
+                        if (path := selected_path(output, "api", aid))]
+                    tables = [path for name in related_schema(schema, called_apis.values())
+                        if (path := f"backend/src/db/tables/{name}.sql") and (output / path).is_file()]
                     workspace = selection.workspace(triggers=context_tids,
-                        paths=[*editable_sources(output, "frontend/src"), "frontend/src/style.css"],
+                        paths=[*scoped_pages, "frontend/src/style.css"],
                         references=[relative, "backend/tests/support/context.ts",
-                            *source_paths(output, "frontend/src"), *source_paths(output, "backend/src")])
-                    backend_selection.include(workspace, editable_sources(output, "backend/src"))
+                            "frontend/src/ui-runtime.ts", "backend/src/api/types.ts",
+                            "backend/src/db/client.ts", *tables])
+                    backend_selection.include(workspace, scoped_apis)
 
                     def repair_feedback(value):
                         return selection.feedback(workspace, backend_selection.feedback(workspace, value))

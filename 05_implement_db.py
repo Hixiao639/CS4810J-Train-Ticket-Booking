@@ -30,8 +30,10 @@ Use explicit NOT NULL when nullable=false. SQLite INTEGER PRIMARY KEY can genera
 its value; application code supplies other generated values unless schema evidence
 specifies otherwise. Do not invent defaults, normalization, cascades or uniqueness.
 
-Use CHECK for enforceable constraints such as boolean 0/1 or enumerations. Describe
-application-only rules such as password hashing in comments instead of inventing SQL
+Use CHECK for enforceable constraints such as boolean 0/1 or enumerations. SQLite rejects
+non-deterministic functions such as date(), datetime(), julianday(), strftime() and
+random() inside CHECK constraints; express time-relative rules in application code.
+Describe application-only rules such as password hashing in comments instead of inventing SQL
 checks. This task creates one table, without extra tables, data mutations or application startup code.
 referenced_tables provides target definitions and available SQL. A null implementation
 means the target has not been generated yet; SQLite forward references can express

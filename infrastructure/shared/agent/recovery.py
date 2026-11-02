@@ -20,11 +20,16 @@ def _snapshot(output):
 
 
 @contextmanager
-def implementation_task(output, entry, console, label):
+def implementation_task(output, entry, console, label, salvage=None):
     """Archive rejected files, restore the task baseline, and continue on acceptance failure.
 
-    Missing prerequisites are checked before this boundary. Disk errors, interrupts,
-    and unexpected compiler exceptions propagate; they are not business failures.
+    A stage may supply `salvage`, which inspects the failed task's files before
+    they are restored. When it reports that the application still compiles and
+    earlier accepted behavior is intact, the partial implementation is kept: an
+    incomplete feature scores better than a feature that was rolled back to a
+    stub. Missing prerequisites are checked before this boundary. Disk errors,
+    interrupts, and unexpected compiler exceptions propagate; they are not
+    business failures.
     """
     before = _snapshot(output)
     try:
@@ -32,6 +37,12 @@ def implementation_task(output, entry, console, label):
     except ValueError as error:
         after = _snapshot(output)
         changed = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+        kept = False
+        if salvage is not None and changed:
+            try:
+                kept = bool(salvage())
+            except (OSError, ValueError, RuntimeError):
+                kept = False
         name = re.sub(r"[^\w.-]+", "_", label).strip("._")[:100] or "task"
         directory = output / ".arc/failures" / f"{name}.{uuid4().hex[:8]}"
         for path in sorted(changed):
@@ -40,16 +51,19 @@ def implementation_task(output, entry, console, label):
         failure = {"status": "FAILED", "task": label, "phase": entry.get("status"),
             "error": str(error), "turns": getattr(error, "turns", 0),
             "feedback": getattr(error, "feedback", None), "changed_files": sorted(changed),
-            "deleted_files": sorted(changed - after.keys()),
+            "deleted_files": sorted(changed - after.keys()), "salvaged": kept,
             "archive": directory.relative_to(output).as_posix()}
         save_json(directory / "failure.json", failure)
-        for path in sorted(changed):
-            if path in before:
-                save_bytes(output / path, before[path])
-            else:
-                (output / path).unlink(missing_ok=True)
+        if not kept:
+            for path in sorted(changed):
+                if path in before:
+                    save_bytes(output / path, before[path])
+                else:
+                    (output / path).unlink(missing_ok=True)
         entry.update(failure)
-        console.show(label + " | FAILED; continuing", str(error) + "\nBaseline restored. Failure archive: " + failure["archive"])
+        console.show(label + " | FAILED; continuing", str(error) + (
+            "\nVerified partial implementation kept (compiles, earlier suites still pass)."
+            if kept else "\nBaseline restored. Failure archive: ") + failure["archive"])
 
 
 def final_checks(console, **checks):

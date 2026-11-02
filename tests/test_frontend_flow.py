@@ -183,14 +183,18 @@ class FrontendFlow(unittest.TestCase):
                     path = selected_path(self.output, "trigger", eid)
                     self.assertTrue(payload["files"][path]["writable"], eid)
                 self.assertNotIn("frontend/tests/ui/editor.spec.ts", payload["files"])
+                self.assertNotIn("frontend/tests/ui/summary.spec.ts", payload["files"])
                 for pid in ("editor", "summary"):
                     self.assertTrue(payload["files"][f"frontend/src/screens/{pid}.tsx"]["writable"])
                 for path in api_paths.values():
                     self.assertTrue(payload["files"][path]["writable"])
-                for path in ("frontend/src/features/other-page-helper.ts", "backend/src/features/other-api-helper.ts", "frontend/src/style.css"):
-                    self.assertTrue(payload["files"][path]["writable"])
-                self.assertFalse(payload["files"]["backend/src/server.ts"]["writable"])
-                self.assertFalse(payload["files"]["backend/src/db/client.ts"]["writable"])
+                self.assertTrue(payload["files"]["frontend/src/style.css"]["writable"])
+                # Unrelated layer sources are outside the requirement closure and
+                # must not be sent on every edit round.
+                for path in ("frontend/src/features/other-page-helper.ts", "backend/src/features/other-api-helper.ts"):
+                    self.assertNotIn(path, payload["files"])
+                for path in ("backend/src/api/types.ts", "backend/src/db/client.ts"):
+                    self.assertFalse(payload["files"][path]["writable"])
                 if len(implementation_calls) == 1:
                     ids = sorted(tid for tid, path in task["implementation_paths"].items()
                         if payload["files"][path]["content"] is None)
@@ -201,8 +205,8 @@ class FrontendFlow(unittest.TestCase):
                         "content": "export function handle() {}"} for tid in ids]
                     if backend_repair:
                         edits.append({"path": api_paths["API-SAVE"], "content": "export function handle() { /* fixed integration */ }"})
-                        edits.extend({"path": path, "content": "export const helper = 4;"} for path in (
-                            "frontend/src/features/other-page-helper.ts", "backend/src/features/other-api-helper.ts"))
+                        edits.extend({"path": path, "content": "export function Page() { /* integration repair */ }"} for path in (
+                            "frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"))
                     return {"edits": edits}
                 if partial_batch:
                     self.assertIn("Create all supplied trigger files", payload["feedback"][0]["error"])
@@ -278,8 +282,9 @@ class FrontendFlow(unittest.TestCase):
             self.assertEqual(backend_checks.call_count, 3 if backend_fails_once else 2)
             self.assertTrue(all(call.args == (self.output.resolve(),) for call in backend_checks.call_args_list))
             self.assertTrue(all(call.args == (backend_suites,) for call in api_checks.tests.call_args_list))
-            for path in ("frontend/src/features/other-page-helper.ts", "backend/src/features/other-api-helper.ts"):
-                self.assertEqual((self.output / path).read_text(), "export const helper = 4;")
+            for path in ("frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"):
+                self.assertEqual((self.output / path).read_text(), "export function Page() { /* integration repair */ }")
+            self.assertIn("export function handle()", (self.output / api_paths["API-SAVE"]).read_text())
         else:
             backend_checks.assert_called_once_with(self.output.resolve())
         self.assertEqual(report["summary"]["ui_tests"], 0)

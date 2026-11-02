@@ -27,6 +27,24 @@ def api_requirement_uses(tree, allocations: dict, aid: str) -> list[dict]:
         for rid, ids in allocations.items() if aid in ids]
 
 
+def related_schema(schema: dict, apis) -> dict:
+    """Return only the entities an API set reads/writes plus their referenced targets."""
+    names = {symbol.split(".", 1)[0] for api in apis
+        for mode in ("read", "write") for symbol in api[mode]}
+    pending = list(names)
+    while pending:
+        name = pending.pop()
+        entity = schema["entities"].get(name)
+        if not entity:
+            continue
+        for field in entity["fields"].values():
+            target = (field.get("references") or "").split(".", 1)[0]
+            if target and target not in names:
+                names.add(target)
+                pending.append(target)
+    return {name: entity for name, entity in schema["entities"].items() if name in names}
+
+
 def supplied_sources(output: Path, api: dict, schema: dict) -> dict:
     """The caller selects context paths; the agent never explores the codebase."""
     entities = {symbol.split(".")[0] for mode in ("read", "write") for symbol in api[mode]}

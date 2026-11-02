@@ -35,6 +35,9 @@ Each new field contains these separate properties:
 - nullable, primary_key, unique: boolean properties.
 - references: null or a qualified "Entity.field" string.
 - constraints: array of descriptions of required value/domain constraints.
+Constraints must be statically checkable, such as uniqueness, ranges or enumerations.
+Do not request time-relative rules such as "not in the future", because SQLite CHECK
+cannot evaluate non-deterministic time functions.
 Use SQL-compatible entity/field identifiers. Represent keys and relationships needed
 by the requirements, with compatible referenced field types. Password storage holds
 hashes rather than plaintext. Do not invent unrelated business features.

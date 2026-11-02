@@ -8,7 +8,7 @@ from infrastructure.shared.agent.context import SourceFiles
 from infrastructure.shared.project.entrypoints import selected_path
 from infrastructure.shared.agent.loop import run_file_agent
 from infrastructure.shared.agent.recovery import implementation_task, final_checks, complete_report
-from infrastructure.stages.backend.context import load_context, requirement_context, api_requirement_uses, supplied_sources
+from infrastructure.stages.backend.context import load_context, requirement_context, api_requirement_uses, related_schema, supplied_sources
 from infrastructure.utils.files import read_artifact
 from infrastructure.stages.backend.runtime import TEST_BINDINGS_PATH, prepare_runtime, sync_implementations, test_bindings_source, test_path
 from infrastructure.stages.backend.testing import BackendChecks, require_green, require_red
@@ -156,7 +156,7 @@ def implement_backend_tdd(arc_dir: Path, pause: bool = False, max_turns: int = 1
                     context = {
                         "api_id": aid, "api": api,
                         "all_requirement_uses": api_requirement_uses(tree, contracts["requirements"], aid),
-                        "db_schema": schema["entities"], "test_path": relative if (output / relative).is_file() else None,
+                        "db_schema": related_schema(schema, [api]), "test_path": relative if (output / relative).is_file() else None,
                         "max_tests": max_tests,
                         "api_module": TEST_BINDINGS_PATH, "support_module": "backend/tests/support/context.ts",
                     }
@@ -210,7 +210,7 @@ def implement_backend_tdd(arc_dir: Path, pause: bool = False, max_turns: int = 1
                         agent = {"turns": 0, "checks": current}
                     else:
                         context = {
-                            "api_id": aid, "api": api, "db_schema": schema["entities"],
+                            "api_id": aid, "api": api, "db_schema": related_schema(schema, [api]),
                             "all_requirement_uses": api_requirement_uses(tree, contracts["requirements"], aid),
                             "implementation_path": selected_path(output, "api", aid),
                         }

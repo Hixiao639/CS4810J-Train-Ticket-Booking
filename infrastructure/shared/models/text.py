@@ -12,6 +12,19 @@ from infrastructure.utils.presentation.model_io import http_client, invoke
 JSON_OUTPUT_RULE = "Return exactly one JSON object without Markdown."
 
 
+def read_json_object(content: str) -> dict:
+    """Read one JSON object, tolerating content appended after the answer."""
+    text = content.strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        # Providers occasionally append a second object or prose after the answer.
+        if not text.startswith("{") or "Extra data" not in error.msg:
+            raise
+        value, _ = json.JSONDecoder().raw_decode(text)
+        return value
+
+
 def reasoning_rejected(error):
     """Only retry controls when the endpoint explicitly rejects those fields."""
     message = str(error).lower()
@@ -109,4 +122,4 @@ class TextModel:
         if not response.choices or not response.choices[0].message.content:
             raise ValueError("Text model returned empty content")
         content = response.choices[0].message.content.strip()
-        return json.loads(content)
+        return read_json_object(content)

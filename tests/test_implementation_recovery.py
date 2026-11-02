@@ -165,13 +165,17 @@ class ImplementationRecovery(unittest.TestCase):
                     ui, design, {}, {rid: {'id': rid} for rid in tree.leaves}, Mock(), Mock(), {'requirements': {}}, max_turns=1)
             self.assertEqual(report['status'], 'COMPLETED_WITH_FAILURES')
             self.assertEqual(report['requirements']['REQ-A']['status'], 'FAILED')
+            # The task compiles and earlier suites still pass, so the partial
+            # implementation is kept instead of reverting the feature to stubs.
+            self.assertTrue(report['requirements']['REQ-A']['salvaged'])
+            self.assertTrue((root / 'frontend/tests/e2e/REQ-A.spec.ts').exists())
             self.assertEqual(report['requirements']['REQ-B']['status'], 'GREEN')
             self.assertEqual(report['requirements']['REQ-C']['status'], 'GREEN')
-            self.assertIn(('REQ-B', 'implementation'), calls)
-            self.assertFalse((root / 'frontend/tests/e2e/REQ-A.spec.ts').exists())
+            self.assertNotIn(('REQ-B', 'implementation'), calls)
             archive = root / report['requirements']['REQ-A']['archive']
             self.assertTrue(list((archive / 'files/frontend/src/triggers').glob('*.ts')))
-            checks.build.assert_called_once_with()
+            # One build proves the salvage gate; one remains in final verification.
+            self.assertEqual(checks.build.call_count, 2)
 
     def test_backend_test_generation_exhaustion_does_not_skip_later_apis(self):
         from test_backend_contracts import prepare_artifacts
