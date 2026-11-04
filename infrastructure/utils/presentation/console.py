@@ -104,17 +104,13 @@ class WaitingStatus:
         message = "[WAITING] Waiting for model response..."
         terminal = getattr(sys.stdout, "terminal", sys.stdout)
         if sys.stdout.isatty():
-            session = session_info()
-            if session:
-                with session["lock"]:
-                    session["log"].write(message + "\n")
-                    session["log"].flush()
+            print(message, flush=True)
             console = Console(file=terminal, width=_width() + 4, force_terminal=True,
                 color_system="standard" if "NO_COLOR" not in os.environ else None, markup=False)
-            self.progress = Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}"),
+            self.progress = Progress(SpinnerColumn(style="cyan"), TextColumn("{task.description}", markup=False),
                 TimeElapsedColumn(), console=console, transient=True, refresh_per_second=4,
                 redirect_stdout=False, redirect_stderr=False)
-            self.progress.add_task(Text(message), total=None)
+            self.progress.add_task("Waiting for model response...", total=None)
             self.progress.start()
         else:
             print(message, flush=True)
