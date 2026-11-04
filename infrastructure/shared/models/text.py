@@ -56,12 +56,12 @@ class TextModel:
         if not self.name or not api_key:
             raise ValueError("Set MODEL and OPENAI_API_KEY in compiler/.env")
         try:
-            self.max_output_tokens = int(os.getenv("MAX_OUTPUT_TOKENS", "320000"))
+            self.max_output_tokens = int(os.getenv("MAX_OUTPUT_TOKENS", "8192"))
         except ValueError as error:
             raise ValueError("MAX_OUTPUT_TOKENS must be a positive integer") from error
         if self.max_output_tokens < 1:
             raise ValueError("MAX_OUTPUT_TOKENS must be a positive integer")
-        self.reasoning = os.getenv("MODEL_REASONING", "low").lower()
+        self.reasoning = os.getenv("MODEL_REASONING", "none").lower()
         if self.reasoning not in {"auto", "provider", "none", "low", "high", "max"}:
             raise ValueError("MODEL_REASONING must be auto, provider, none, low, high or max")
         self._reasoning_supported = True
