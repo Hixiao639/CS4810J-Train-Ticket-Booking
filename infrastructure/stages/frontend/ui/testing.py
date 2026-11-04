@@ -32,6 +32,29 @@ def test_path(pid: str) -> str:
     return f"frontend/tests/ui/{pid}.spec.ts"
 
 
+def repeated_items(design, uid, values):
+    """Resolve one designed item repetition from the fixture, rejecting ambiguous nesting."""
+    groups = []
+    current = uid
+    while current in design["elements"]:
+        node = design["elements"][current]
+        if node.get("type") == "item":
+            arrays = [values[var] for var in node.get("data", []) if isinstance(values.get(var), list)]
+            if len(arrays) > 1:
+                raise ValueError(f"Ambiguous repeating item: {current}")
+            if arrays:
+                groups.append(arrays[0])
+        current = node.get("parent")
+    if len(groups) > 1:
+        raise ValueError(f"Nested repeating items require explicit fixture indexing: {uid}")
+    return groups[0] if groups else None
+
+
+def fixture_text(text, values):
+    """Substitute fixture fields in display templates; preserve unknown literal braces."""
+    return re.sub(r"\{([^{}]+)\}", lambda match: str(values.get(match.group(1), match.group(0))), text)
+
+
 def existence_suite(design: dict, pid: str) -> str:
     """Render deterministic presence tests for key visible UI elements across the page's designed display fixtures."""
     page = design["pages"][pid]
@@ -55,38 +78,46 @@ def existence_suite(design: dict, pid: str) -> str:
             kind = node.get("type", "page" if uid == page["root"] else "container")
             if kind not in KEY_TYPES:
                 continue
-            locator = f"page.getByTestId({json.dumps(uid)})"
+            base_locator = f"page.getByTestId({json.dumps(uid)})"
             shown = visible(design, uid, values)
-            lines.append(f"  await expect({locator}){'' if shown else '.not'}.toBeVisible();")
-            if not shown:
-                continue
-            prop = node.get("prop", {})
-            if kind in {"input", "checkbox", "select"}:
-                if prop.get("label"):
-                    lines.append(f'  await expect({locator}).toHaveAccessibleName({json.dumps(prop["label"])});')
-                if "placeholder" in prop:
-                    lines.append(f'  await expect({locator}).toHaveAttribute("placeholder", {json.dumps(prop["placeholder"])});')
-                if kind in {"input", "checkbox"}:
-                    input_type = "checkbox" if kind == "checkbox" else prop.get("input_type", "text")
-                    lines.append(f'  await expect({locator}).toHaveAttribute("type", {json.dumps(input_type)});')
-                if kind == "select":
-                    for option in prop.get("options", []):
-                        lines.append(f'  await expect({locator}.getByRole("option", {{ name: {json.dumps(option)}, exact: true }})).toHaveCount(1);')
-                if node.get("data"):
-                    initial = values[node["data"][0]]
-                    if kind == "checkbox" and isinstance(initial, bool):
-                        lines.append(f"  await expect({locator}){'' if initial else '.not'}.toBeChecked();")
-                    elif kind in {"input", "select"} and isinstance(initial, (str, int, float)) and not isinstance(initial, bool):
-                        lines.append(f'  await expect({locator}).toHaveValue({json.dumps(str(initial))});')
-            if prop.get("text") and kind in {"heading", "text", "button", "link", "alert"}:
-                lines.append(f'  await expect({locator}).toContainText({json.dumps(prop["text"])});')
-            if kind == "alert":
-                lines.append(f'  await expect({locator}).toHaveAttribute("role", "alert");')
-            if kind in {"text", "heading", "alert"}:
-                for var in node["data"]:
-                    value = values[var]
-                    if isinstance(value, str) and value:
-                        lines.append(f'  await expect({locator}).toContainText({json.dumps(value)});')
+            items = repeated_items(design, uid, values)
+            if items is not None and shown:
+                lines.append(f"  await expect({base_locator}).toHaveCount({len(items)});")
+            cases = [(base_locator, values)] if items is None else [
+                (f"{base_locator}.nth({index})", values | (item if isinstance(item, dict) else {"value": item}))
+                for index, item in enumerate(items)]
+            for locator, display_values in cases:
+                lines.append(f"  await expect({locator}){'' if shown else '.not'}.toBeVisible();")
+                if not shown:
+                    continue
+                prop = {key: fixture_text(value, display_values) if isinstance(value, str) else value
+                    for key, value in node.get("prop", {}).items()}
+                if kind in {"input", "checkbox", "select"}:
+                    if prop.get("label"):
+                        lines.append(f'  await expect({locator}).toHaveAccessibleName({json.dumps(prop["label"])});')
+                    if "placeholder" in prop:
+                        lines.append(f'  await expect({locator}).toHaveAttribute("placeholder", {json.dumps(prop["placeholder"])});')
+                    if kind in {"input", "checkbox"}:
+                        input_type = "checkbox" if kind == "checkbox" else prop.get("input_type", "text")
+                        lines.append(f'  await expect({locator}).toHaveAttribute("type", {json.dumps(input_type)});')
+                    if kind == "select":
+                        for option in prop.get("options", []):
+                            lines.append(f'  await expect({locator}.getByRole("option", {{ name: {json.dumps(option)}, exact: true }})).toHaveCount(1);')
+                    if node.get("data"):
+                        initial = values[node["data"][0]]
+                        if kind == "checkbox" and isinstance(initial, bool):
+                            lines.append(f"  await expect({locator}){'' if initial else '.not'}.toBeChecked();")
+                        elif kind in {"input", "select"} and isinstance(initial, (str, int, float)) and not isinstance(initial, bool):
+                            lines.append(f'  await expect({locator}).toHaveValue({json.dumps(str(initial))});')
+                if prop.get("text") and kind in {"heading", "text", "button", "link", "alert"}:
+                    lines.append(f'  await expect({locator}).toContainText({json.dumps(prop["text"])});')
+                if kind == "alert":
+                    lines.append(f'  await expect({locator}).toHaveAttribute("role", "alert");')
+                if kind in {"text", "heading", "alert"}:
+                    for var in node["data"]:
+                        value = values[var]
+                        if isinstance(value, str) and value:
+                            lines.append(f'  await expect({locator}).toContainText({json.dumps(value)});')
         lines.extend([
             '  } catch (error) {',
             '    if (runtimeErrors.length) throw new Error("UI_RUNTIME_ERROR: " + runtimeErrors.join("\\n"));',
