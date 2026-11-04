@@ -1,5 +1,7 @@
 """Bounded JSON edit -> fixed acceptance check -> repair loop."""
 
+import re
+
 from infrastructure.shared.agent.files import FileWorkspace
 from infrastructure.shared.agent.protocol import FILE_EDIT_RULES
 from infrastructure.shared.agent.proposals import RESPONSE_ERRORS, response_feedback
@@ -24,6 +26,7 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
     if max_turns < 1:
         raise ValueError("--max-turns must be positive")
     feedback = [] if feedback is None else [feedback_filter(feedback) if feedback_filter else feedback]
+    previous_failure, repeated = None, 0
     for turn in range(1, max_turns + 1):
         console.show(f"{label} | Edit round {turn}/{max_turns}",
             "Generate file edits, then run the stage's compilation and test acceptance checks.")
@@ -44,4 +47,13 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
             rejected = (getattr(error, "feedback", {"error": message}) if applied
                 else response_feedback(error, response))
             feedback = [feedback_filter(rejected) if feedback_filter else rejected]
+            failures = getattr(error, "feedback", {}).get("checks", {}).get("failures", [])
+            signature = tuple(re.sub(r"\x1b\[[0-9;]*m", "", item.split("Call log:")[0]).strip() for item in failures)
+            if signature:
+                repeated = repeated + 1 if signature == previous_failure else 1
+                previous_failure = signature
+                if repeated >= 2:
+                    raise AgentExhausted(label, turn, feedback) from error
+            else:
+                previous_failure, repeated = None, 0
     raise AgentExhausted(label, max_turns, feedback)

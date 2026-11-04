@@ -21,6 +21,25 @@ class FileAgentTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_identical_structured_failures_stop_after_two_calls(self):
+        from infrastructure.shared.agent.loop import AgentExhausted
+        from infrastructure.stages.frontend.ui.testing import UICheckFailure
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        model=Mock(); model.generate_json.return_value={"edits":[]}
+        gate=Mock(side_effect=UICheckFailure({"failures":["Error: visible\nLocator: item\nExpected: 8\nReceived: 1\nCall log: retry detail"]}))
+        with self.assertRaises(AgentExhausted) as raised:
+            run_file_agent(model,"",{},workspace,gate,10,Mock(),"repeat")
+        self.assertEqual(raised.exception.turns,2)
+        self.assertEqual(model.generate_json.call_count,2)
+
+    def test_changed_failure_is_allowed_to_continue(self):
+        from infrastructure.stages.frontend.ui.testing import UICheckFailure
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        model=Mock(); model.generate_json.return_value={"edits":[]}
+        gate=Mock(side_effect=[UICheckFailure({"failures":["Expected: 8\nReceived: 1"]}),UICheckFailure({"failures":["Expected: 8\nReceived: 2"]}),{"ok":True}])
+        result=run_file_agent(model,"",{},workspace,gate,10,Mock(),"improving")
+        self.assertEqual(result['turns'],3)
+
     def test_scope_and_batch_validation_precede_all_writes(self):
         writable, reference = "src/current.ts", "src/frozen.ts"
         save_text(self.root / writable, "original")
