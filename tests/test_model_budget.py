@@ -19,3 +19,9 @@ class BudgetTest(unittest.TestCase):
         budget.observe({'total_tokens':5})
         with self.assertRaises(BudgetExceeded):
             budget.before_call()
+
+    def test_submission_without_budget_env_still_has_stop_conditions(self):
+        with patch.dict(os.environ,{},clear=True):
+            budget=ModelBudget()
+        self.assertEqual(budget.max_calls,200)
+        self.assertEqual(budget.max_tokens,2000000)

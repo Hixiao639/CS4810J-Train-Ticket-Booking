@@ -1,4 +1,4 @@
-"""Optional process-wide stop thresholds; reported tokens are not currency estimates."""
+"""Process-wide stop thresholds; reported tokens are not currency estimates."""
 import os
 
 
@@ -10,8 +10,8 @@ class ModelBudget:
     def __init__(self):
         self.calls = int(os.getenv('MODEL_INITIAL_CALLS', '0'))
         self.tokens = int(os.getenv('MODEL_INITIAL_TOKENS', '0'))
-        self.max_calls = int(os.getenv('MODEL_MAX_CALLS', '0'))
-        self.max_tokens = int(os.getenv('MODEL_MAX_TOTAL_TOKENS', '0'))
+        self.max_calls = int(os.getenv('MODEL_MAX_CALLS', '200'))
+        self.max_tokens = int(os.getenv('MODEL_MAX_TOTAL_TOKENS', '2000000'))
 
     def before_call(self):
         if (self.max_calls and self.calls >= self.max_calls) or (self.max_tokens and self.tokens >= self.max_tokens):
