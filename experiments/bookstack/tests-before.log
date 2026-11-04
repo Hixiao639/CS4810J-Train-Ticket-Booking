@@ -1,0 +1,73 @@
+Backend API Primitives saved: /private/tmp/tmpdcgd4uar/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmp5yh99piq/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmplkjgfswx/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmpcs5p5iyv/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmpig0k81if/.arc/backend_apis.json
+.F................F........FF...........................................TDD COMPLETED_WITH_FAILURES: {'tests': 0, 'pass': 0, 'fail': 0}
+Report: /private/tmp/tmpq4_y_32w/.arc/backend_tdd.json
+....F...........[CHECK] python -c import json,os,sys;print(json.dumps([sys.argv[1],os.getcwd(),os.environ['PYTHONIOENCODING']],ensure_ascii=False)) space & percent% 示例 | 0.04 s | exit 0
+...........................Obligations saved: /private/tmp/tmpggq74uhg/.arc/db_obligations.json
+.
+======================================================================
+FAIL: test_failure_and_interrupt_exit_without_starting_another_compilation (test_compiler.CompilerCLI.test_failure_and_interrupt_exit_without_starting_another_compilation) (status=1)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/tests/test_compiler.py", line 208, in test_failure_and_interrupt_exit_without_starting_another_compilation
+    self.assertEqual(error.exception.code, status)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_interactive_waiting_closes_idempotently_and_keeps_log_plain (test_console_logging.ConsoleLogging.test_interactive_waiting_closes_idempotently_and_keeps_log_plain)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/tests/test_console_logging.py", line 362, in test_interactive_waiting_closes_idempotently_and_keeps_log_plain
+    self.assertEqual(initial.count("[WAITING]"), 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_text_and_visual_clients_ignore_environment_proxies_and_keep_audit_hooks (test_console_logging.ConsoleLogging.test_text_and_visual_clients_ignore_environment_proxies_and_keep_audit_hooks) (model='TextModel')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/tests/test_console_logging.py", line 60, in test_text_and_visual_clients_ignore_environment_proxies_and_keep_audit_hooks
+    self.assertEqual(transport.timeout.as_dict(),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        {"connect": 600, "read": 600, "write": 600, "pool": 600})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'connect': Timeout(timeout=600), 'read': Timeout(tim[66 chars]600)} != {'connect': 600, 'read': 600, 'write': 600, 'pool': 600}
++ {'connect': 600, 'pool': 600, 'read': 600, 'write': 600}
+- {'connect': Timeout(timeout=600),
+-  'pool': Timeout(timeout=600),
+-  'read': Timeout(timeout=600),
+-  'write': Timeout(timeout=600)}
+
+======================================================================
+FAIL: test_text_and_visual_clients_ignore_environment_proxies_and_keep_audit_hooks (test_console_logging.ConsoleLogging.test_text_and_visual_clients_ignore_environment_proxies_and_keep_audit_hooks) (model='VisualModel')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/tests/test_console_logging.py", line 60, in test_text_and_visual_clients_ignore_environment_proxies_and_keep_audit_hooks
+    self.assertEqual(transport.timeout.as_dict(),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        {"connect": 600, "read": 600, "write": 600, "pool": 600})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'connect': Timeout(timeout=600), 'read': Timeout(tim[66 chars]600)} != {'connect': 600, 'read': 600, 'write': 600, 'pool': 600}
++ {'connect': 600, 'pool': 600, 'read': 600, 'write': 600}
+- {'connect': Timeout(timeout=600),
+-  'pool': Timeout(timeout=600),
+-  'read': Timeout(timeout=600),
+-  'write': Timeout(timeout=600)}
+
+======================================================================
+FAIL: test_partial_stage_reports_do_not_stop_later_compiler_passes (test_implementation_recovery.ImplementationRecovery.test_partial_stage_reports_do_not_stop_later_compiler_passes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/tests/test_implementation_recovery.py", line 129, in test_partial_stage_reports_do_not_stop_later_compiler_passes
+    self.assertEqual(exit_status.exception.code, 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 119 tests in 5.260s
+
+FAILED (failures=5)

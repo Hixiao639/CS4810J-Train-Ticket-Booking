@@ -1,0 +1,16 @@
+{
+  "lite": {
+    "requirements": 12,
+    "leaves": 8,
+    "steps": 12,
+    "unique_images": 7,
+    "missing_images": 0
+  },
+  "web": {
+    "requirements": 34,
+    "leaves": 24,
+    "steps": 35,
+    "unique_images": 19,
+    "missing_images": 0
+  }
+}
