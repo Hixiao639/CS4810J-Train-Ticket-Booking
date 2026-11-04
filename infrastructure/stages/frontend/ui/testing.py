@@ -102,7 +102,10 @@ def existence_suite(design: dict, pid: str) -> str:
                         lines.append(f'  await expect({locator}).toHaveAttribute("placeholder", {json.dumps(prop["placeholder"])});')
                     if kind in {"input", "checkbox"}:
                         input_type = "checkbox" if kind == "checkbox" else prop.get("input_type", "text")
-                        lines.append(f'  await expect({locator}).toHaveAttribute("type", {json.dumps(input_type)});')
+                        if input_type == "textarea":
+                            lines.append(f'  await expect({locator}).toHaveJSProperty("tagName", "TEXTAREA");')
+                        else:
+                            lines.append(f'  await expect({locator}).toHaveAttribute("type", {json.dumps(input_type)});')
                     if kind == "select":
                         for option in prop.get("options", []):
                             lines.append(f'  await expect({locator}.getByRole("option", {{ name: {json.dumps(option)}, exact: true }})).toHaveCount(1);')
@@ -132,10 +135,17 @@ def existence_suite(design: dict, pid: str) -> str:
     return "\n".join(lines)
 
 
+class UICheckFailure(ValueError):
+    """Expose structured failures without embedding the reporter output repeatedly."""
+    def __init__(self, result):
+        self.feedback = {"error": "UI checks are not GREEN", "checks": result}
+        super().__init__("UI checks are not GREEN")
+
+
 def require_green(result: dict) -> None:
     """Require passing actual browser assertions with no reported runtime errors."""
     if result["returncode"] or result.get("errors") or not result.get("passed") or result.get("failed"):
-        raise ValueError(f"UI checks are not GREEN: {result}")
+        raise UICheckFailure(result)
 
 
 def require_red(result: dict) -> None:

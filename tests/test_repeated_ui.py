@@ -32,3 +32,10 @@ class RepeatedUITest(unittest.TestCase):
         suite=existence_suite(design,'books')
         self.assertIn('toContainText("Created just now")',suite)
         self.assertNotIn('toContainText("Created {created}")',suite)
+
+    def test_textarea_checks_element_instead_of_invalid_type_attribute(self):
+        design=self.design([])
+        design['elements']['description-input']={'type':'input','parent':'root','data':[],'prop':{'input_type':'textarea'}}
+        suite=existence_suite(design,'books')
+        self.assertIn('toHaveJSProperty("tagName", "TEXTAREA")',suite)
+        self.assertNotIn('toHaveAttribute("type", "textarea")',suite)
