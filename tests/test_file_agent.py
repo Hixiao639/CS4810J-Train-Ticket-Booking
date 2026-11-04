@@ -21,6 +21,16 @@ class FileAgentTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
+    def test_budget_stop_propagates_without_repair_attempts(self):
+        from infrastructure.shared.models.budget import BudgetExceeded
+        workspace=Mock(); workspace.new_file=None
+        model=Mock(); model.generate_json.side_effect=BudgetExceeded('limit reached')
+        gate=Mock()
+        with self.assertRaises(BudgetExceeded):
+            run_file_agent(model,"",{},workspace,gate,10,Mock(),"budget")
+        self.assertEqual(model.generate_json.call_count,1)
+        gate.assert_not_called()
+
     def test_identical_structured_failures_stop_after_two_calls(self):
         from infrastructure.shared.agent.loop import AgentExhausted
         from infrastructure.stages.frontend.ui.testing import UICheckFailure
