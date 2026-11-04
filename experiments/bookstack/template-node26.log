@@ -1,0 +1,190 @@
+npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: 'better-sqlite3@12.2.0',
+npm warn EBADENGINE   required: { node: '20.x || 22.x || 23.x || 24.x' },
+npm warn EBADENGINE   current: { node: 'v26.10.0', npm: '11.19.1' }
+npm warn EBADENGINE }
+npm warn deprecated prebuild-install@7.1.3: No longer maintained. Please contact the author of the relevant native addon; alternatives are available.
+npm error code 1
+npm error path /private/tmp/cs481-template-check/node_modules/better-sqlite3
+npm error command failed
+npm error command sh -c prebuild-install || node-gyp rebuild --release
+npm error TOUCH 4292fa9a667d77b27488aa109b010a85bce8e4e7a1c7aa0370cea902395c3866.intermediate
+npm error   ACTION deps_sqlite3_gyp_locate_sqlite3_target_copy_builtin_sqlite3 4292fa9a667d77b27488aa109b010a85bce8e4e7a1c7aa0370cea902395c3866.intermediate
+npm error   TOUCH Release/obj.target/deps/locate_sqlite3.stamp
+npm error   CC(target) Release/obj.target/sqlite3/gen/sqlite3/sqlite3.o
+npm error   LIBTOOL-STATIC Release/sqlite3.a
+npm error   CXX(target) Release/obj.target/better_sqlite3/src/better_sqlite3.o
+npm error rm 4292fa9a667d77b27488aa109b010a85bce8e4e7a1c7aa0370cea902395c3866.intermediate
+npm error prebuild-install warn install Request timed out
+npm error gyp info it worked if it ends with ok
+npm error gyp info using node-gyp@12.4.0
+npm error gyp info using node@26.10.0 | darwin | arm64
+npm error gyp info find Python using Python version 3.9.6 found at "/Library/Developer/CommandLineTools/usr/bin/python3"
+npm error gyp info spawn /Library/Developer/CommandLineTools/usr/bin/python3
+npm error gyp info spawn args [
+npm error gyp info spawn args '/usr/local/lib/node_modules/npm/node_modules/node-gyp/gyp/gyp_main.py',
+npm error gyp info spawn args 'binding.gyp',
+npm error gyp info spawn args '-f',
+npm error gyp info spawn args 'make',
+npm error gyp info spawn args '-I',
+npm error gyp info spawn args '/private/tmp/cs481-template-check/node_modules/better-sqlite3/build/config.gypi',
+npm error gyp info spawn args '-I',
+npm error gyp info spawn args '/usr/local/lib/node_modules/npm/node_modules/node-gyp/addon.gypi',
+npm error gyp info spawn args '-I',
+npm error gyp info spawn args '/Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/common.gypi',
+npm error gyp info spawn args '-Dlibrary=shared_library',
+npm error gyp info spawn args '-Dvisibility=default',
+npm error gyp info spawn args '-Dnode_root_dir=/Users/nuoxi/Library/Caches/node-gyp/26.10.0',
+npm error gyp info spawn args '-Dnode_gyp_dir=/usr/local/lib/node_modules/npm/node_modules/node-gyp',
+npm error gyp info spawn args '-Dnode_lib_file=/Users/nuoxi/Library/Caches/node-gyp/26.10.0/<(target_arch)/node.lib',
+npm error gyp info spawn args '-Dmodule_root_dir=/private/tmp/cs481-template-check/node_modules/better-sqlite3',
+npm error gyp info spawn args '-Dnode_engine=v8',
+npm error gyp info spawn args '--depth=.',
+npm error gyp info spawn args '--no-parallel',
+npm error gyp info spawn args '--generator-output',
+npm error gyp info spawn args 'build',
+npm error gyp info spawn args '-Goutput_dir=.'
+npm error gyp info spawn args ]
+npm error gyp info spawn make
+npm error gyp info spawn args [ 'BUILDTYPE=Release', '-C', 'build' ]
+npm error ./src/util/binder.lzz:40:37: error: no member named 'GetPrototype' in 'v8::Object'
+npm error    40 |                 v8::Local<v8::Value> proto = obj->GetPrototype();
+npm error       |                                              ~~~~~^
+npm error ./src/util/binder.lzz:49:62: error: no member named 'GetPrototype' in 'v8::Object'
+npm error    49 |                 v8::Local<v8::Value> baseProto = v8::Object::New(isolate)->GetPrototype();
+npm error       |                                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+npm error ./src/better_sqlite3.lzz:67:1: warning: cast from 'void (*)(v8::Local<v8::Object>, v8::Local<v8::Value>, v8::Local<v8::Context>)' to 'node::addon_context_register_func' (aka 'void (*)(v8::Local<v8::Object>, v8::Local<v8::Value>, v8::Local<v8::Context>, void *)') converts to incompatible function type [-Wcast-function-type-mismatch]
+npm error    67 | NODE_MODULE_INIT(/* exports, context */) {
+npm error       | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/node.h:1438:3: note: expanded from macro 'NODE_MODULE_INIT'
+npm error  1438 |   NODE_MODULE_CONTEXT_AWARE(NODE_GYP_MODULE_NAME,                     \
+npm error       |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+npm error  1439 |                             NODE_MODULE_INITIALIZER)                  \
+npm error       |                             ~~~~~~~~~~~~~~~~~~~~~~~~
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/node.h:1407:3: note: expanded from macro 'NODE_MODULE_CONTEXT_AWARE'
+npm error  1407 |   NODE_MODULE_CONTEXT_AWARE_X(modname, regfunc, NULL, 0)
+npm error       |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/node.h:1389:7: note: expanded from macro 'NODE_MODULE_CONTEXT_AWARE_X'
+npm error  1389 |       (node::addon_context_register_func) (regfunc),                  \
+npm error       |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+npm error ./src/better_sqlite3.lzz:68:34: error: no member named 'GetIsolate' in 'v8::Context'
+npm error    68 |         v8::Isolate* isolate = context->GetIsolate();
+npm error       |                                ~~~~~~~~~^
+npm error ./src/better_sqlite3.lzz:73:47: warning: 'New' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error    73 |         v8::Local<v8::External> data = v8::External::New(isolate, addon);
+npm error       |                                                      ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:31:3: note: 'New' has been explicitly marked deprecated here
+npm error    31 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/database.lzz:160:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error   160 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/database.lzz:180:21: warning: variable 'status' set but not used [-Wunused-but-set-variable]
+npm error   180 |                 int status = sqlite3_db_config(db_handle, SQLITE_DBCONFIG_ENABLE_LOAD_EXTENSION, 1, NULL);
+npm error       |                     ^
+npm error ./src/objects/database.lzz:208:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error   208 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/database.lzz:266:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error   266 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/database.lzz:416:89: error: no member named 'This' in 'v8::PropertyCallbackInfo<v8::Value>'
+npm error   416 |                 info.GetReturnValue().Set( node :: ObjectWrap :: Unwrap <Database>(info.This())->open);
+npm error       |                                                                                    ~~~~ ^
+npm error ./src/objects/database.lzz:420:77: error: no member named 'This' in 'v8::PropertyCallbackInfo<v8::Value>'
+npm error   420 |                 Database* db = node :: ObjectWrap :: Unwrap <Database>(info.This());
+npm error       |                                                                        ~~~~ ^
+npm error ./src/objects/statement.lzz:86:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error    86 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/statement.lzz:216:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error   216 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/statement.lzz:322:81: error: no member named 'This' in 'v8::PropertyCallbackInfo<v8::Value>'
+npm error   322 |                 Statement* stmt = node :: ObjectWrap :: Unwrap <Statement>(info.This());
+npm error       |                                                                            ~~~~ ^
+npm error ./src/objects/statement-iterator.lzz:39:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error    39 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/objects/backup.lzz:56:106: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error    56 |                 Addon * addon = static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ;
+npm error       |                                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error ./src/util/custom-table.lzz:45:9: warning: missing field 'xIntegrity' initializer [-Wmissing-field-initializers]
+npm error    45 |         };
+npm error       |         ^
+npm error ./src/util/custom-table.lzz:72:9: warning: missing field 'xIntegrity' initializer [-Wmissing-field-initializers]
+npm error    72 |         };
+npm error       |         ^
+npm error ./src/better_sqlite3.lzz:37:90: warning: 'Value' is deprecated: Use the version with the type tag. [-Wdeprecated-declarations]
+npm error    37 |                 static_cast < Addon * > ( info . Data ( ) . As < v8 :: External > ( ) -> Value ( ) ) ->SqliteError.Reset( info . GetIsolate ( ) , SqliteError);
+npm error       |                                                                                          ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8-external.h:54:3: note: 'Value' has been explicitly marked deprecated here
+npm error    54 |   V8_DEPRECATED("Use the version with the type tag.")
+npm error       |   ^
+npm error /Users/nuoxi/Library/Caches/node-gyp/26.10.0/include/node/v8config.h:615:35: note: expanded from macro 'V8_DEPRECATED'
+npm error   615 | # define V8_DEPRECATED(message) [[deprecated(message)]]
+npm error       |                                   ^
+npm error 13 warnings and 6 errors generated.
+npm error make: *** [Release/obj.target/better_sqlite3/src/better_sqlite3.o] Error 1
+npm error gyp ERR! build error 
+npm error gyp ERR! stack Error: `make` failed with exit code: 2
+npm error gyp ERR! stack at ChildProcess.<anonymous> (/usr/local/lib/node_modules/npm/node_modules/node-gyp/lib/build.js:219:23)
+npm error gyp ERR! System Darwin 25.4.0
+npm error gyp ERR! command "/usr/local/bin/node" "/usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js" "rebuild" "--release"
+npm error gyp ERR! cwd /private/tmp/cs481-template-check/node_modules/better-sqlite3
+npm error gyp ERR! node -v v26.10.0
+npm error gyp ERR! node-gyp -v v12.4.0
+npm error gyp ERR! $npm_package_name better-sqlite3
+npm error gyp ERR! $npm_package_version 12.2.0
+npm error gyp ERR! not ok
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.1
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.1
+npm notice To update run: npm install -g npm@12.2.1
+npm notice
+npm error A complete log of this run can be found in: /Users/nuoxi/.npm/_logs/2026-11-04T12_01_37_658Z-debug-0.log

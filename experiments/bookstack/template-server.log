@@ -1,0 +1,9 @@
+
+> start
+> npm run start -w @arc/backend
+
+
+> start
+> node dist/server.js
+
+Application listening at http://localhost:33001
