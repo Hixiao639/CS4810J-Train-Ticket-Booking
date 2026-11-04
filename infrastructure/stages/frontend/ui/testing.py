@@ -83,8 +83,11 @@ def existence_suite(design: dict, pid: str) -> str:
             items = repeated_items(design, uid, values)
             if items is not None and shown:
                 lines.append(f"  await expect({base_locator}).toHaveCount({len(items)});")
-            cases = [(base_locator, values)] if items is None else [
-                (f"{base_locator}.nth({index})", values | (item if isinstance(item, dict) else {"value": item}))
+            aliases = {var.rsplit(".", 1)[-1]: values[var] for var in node.get("data", [])
+                if isinstance(values.get(var), (str, int, float, bool))}
+            template_values = values | aliases
+            cases = [(base_locator, template_values)] if items is None else [
+                (f"{base_locator}.nth({index})", template_values | (item if isinstance(item, dict) else {"value": item}))
                 for index, item in enumerate(items)]
             for locator, display_values in cases:
                 lines.append(f"  await expect({locator}){'' if shown else '.not'}.toBeVisible();")

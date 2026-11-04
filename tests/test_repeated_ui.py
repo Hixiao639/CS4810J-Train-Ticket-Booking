@@ -24,3 +24,11 @@ class RepeatedUITest(unittest.TestCase):
         suite=existence_suite(self.design([]),'books')
         self.assertIn('expect(page.getByTestId("title")).toHaveCount(0)',suite)
         self.assertNotIn('getByTestId("title")).toBeVisible()',suite)
+
+    def test_scalar_template_resolves_qualified_binding_alias(self):
+        design=self.design([])
+        design['bindings']['book.created']={'initial':'just now'}
+        design['elements']['meta']={'type':'text','parent':'root','data':['book.created'],'prop':{'text':'Created {created}'}}
+        suite=existence_suite(design,'books')
+        self.assertIn('toContainText("Created just now")',suite)
+        self.assertNotIn('toContainText("Created {created}")',suite)
