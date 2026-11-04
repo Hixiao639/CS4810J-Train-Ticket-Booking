@@ -1,0 +1,14 @@
+Backend API Primitives saved: /private/tmp/tmpcms128bt/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmpgn8f1le5/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmp37mf3tcs/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmpqbjwqyg0/.arc/backend_apis.json
+.Backend API Primitives saved: /private/tmp/tmpk3n917t2/.arc/backend_apis.json
+.......................................................................TDD COMPLETED_WITH_FAILURES: {'tests': 0, 'pass': 0, 'fail': 0}
+Report: /private/tmp/tmp5nnvh1wk/.arc/backend_tdd.json
+...................[CHECK] python -c import json,os,sys;print(json.dumps([sys.argv[1],os.getcwd(),os.environ['PYTHONIOENCODING']],ensure_ascii=False)) space & percent% 示例 | 0.06 s | exit 0
+..............................Obligations saved: /private/tmp/tmpg4rwsxoy/.arc/db_obligations.json
+.
+----------------------------------------------------------------------
+Ran 125 tests in 4.628s
+
+OK
