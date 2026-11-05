@@ -1,0 +1,339 @@
+{
+  "_logs": {
+    "runs": [
+      {
+        "run": "_logs",
+        "status": "MISSING",
+        "failed_stage": null,
+        "error": "",
+        "calls": {},
+        "tokens": {},
+        "total_calls": 0,
+        "total_tokens": 0,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 0,
+      "schema_field_sets": 0,
+      "requirements": {},
+      "api_totals": []
+    }
+  },
+  "lite": {
+    "runs": [
+      {
+        "run": "lite-r1",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 8,
+          "Stage 03": 8,
+          "Stage 05": 2,
+          "Stage 06": 8
+        },
+        "tokens": {
+          "Stage 02": 16982,
+          "Stage 03": 15606,
+          "Stage 05": 1880,
+          "Stage 06": 57498
+        },
+        "total_calls": 26,
+        "total_tokens": 91966,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "lite-r2",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 8,
+          "Stage 03": 8,
+          "Stage 05": 2,
+          "Stage 06": 8
+        },
+        "tokens": {
+          "Stage 02": 16032,
+          "Stage 03": 18610,
+          "Stage 05": 1883,
+          "Stage 06": 52301
+        },
+        "total_calls": 26,
+        "total_tokens": 88826,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "lite-r3",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 8,
+          "Stage 03": 8,
+          "Stage 05": 2,
+          "Stage 06": 8
+        },
+        "tokens": {
+          "Stage 02": 15495,
+          "Stage 03": 16661,
+          "Stage 05": 1865,
+          "Stage 06": 61715
+        },
+        "total_calls": 26,
+        "total_tokens": 95736,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 1,
+      "schema_field_sets": 2,
+      "requirements": {
+        "REQ-1.1": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            0,
+            0,
+            1
+          ]
+        },
+        "REQ-2.1": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-2.2": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-2.3": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            4,
+            4,
+            4
+          ],
+          "api_counts": [
+            3,
+            2,
+            3
+          ]
+        },
+        "REQ-2.4": {
+          "distinct_obligations": 2,
+          "distinct_writes": 2,
+          "write_counts": [
+            3,
+            2,
+            3
+          ],
+          "api_counts": [
+            2,
+            2,
+            2
+          ]
+        },
+        "REQ-2.5": {
+          "distinct_obligations": 2,
+          "distinct_writes": 2,
+          "write_counts": [
+            1,
+            1,
+            2
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-3.1": {
+          "distinct_obligations": 3,
+          "distinct_writes": 2,
+          "write_counts": [
+            5,
+            5,
+            5
+          ],
+          "api_counts": [
+            2,
+            2,
+            2
+          ]
+        },
+        "REQ-3.2": {
+          "distinct_obligations": 3,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "api_totals": [
+        9,
+        9,
+        9
+      ]
+    }
+  },
+  "ticket": {
+    "runs": [
+      {
+        "run": "ticket-r1",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 4,
+          "Stage 03": 4,
+          "Stage 05": 2,
+          "Stage 06": 4
+        },
+        "tokens": {
+          "Stage 02": 8894,
+          "Stage 03": 10243,
+          "Stage 05": 4406,
+          "Stage 06": 29577
+        },
+        "total_calls": 14,
+        "total_tokens": 53120,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "ticket-r2",
+        "status": "FAILED",
+        "failed_stage": "03_infer_db_obligations",
+        "error": "'credential'",
+        "calls": {
+          "Stage 02": 4
+        },
+        "tokens": {
+          "Stage 02": 10457
+        },
+        "total_calls": 4,
+        "total_tokens": 10457,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "ticket-r3",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 4,
+          "Stage 03": 4,
+          "Stage 05": 2,
+          "Stage 06": 4
+        },
+        "tokens": {
+          "Stage 02": 11016,
+          "Stage 03": 10884,
+          "Stage 05": 4716,
+          "Stage 06": 28167
+        },
+        "total_calls": 14,
+        "total_tokens": 54783,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 1,
+      "schema_field_sets": 3,
+      "requirements": {
+        "REQ-1": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1
+          ]
+        },
+        "REQ-2": {
+          "distinct_obligations": 2,
+          "distinct_writes": 2,
+          "write_counts": [
+            14,
+            14
+          ],
+          "api_counts": [
+            1,
+            1
+          ]
+        },
+        "REQ-3": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            3,
+            3
+          ],
+          "api_counts": [
+            1,
+            1
+          ]
+        },
+        "REQ-4": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            1,
+            1
+          ],
+          "api_counts": [
+            1,
+            1
+          ]
+        }
+      },
+      "api_totals": [
+        4,
+        4
+      ]
+    }
+  }
+}

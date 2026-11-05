@@ -1,0 +1,499 @@
+{
+  "_logs": {
+    "runs": [
+      {
+        "run": "_logs",
+        "status": "MISSING",
+        "failed_stage": null,
+        "error": "",
+        "calls": {},
+        "tokens": {},
+        "total_calls": 0,
+        "total_tokens": 0,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 0,
+      "schema_field_sets": 0,
+      "requirements": {},
+      "api_totals": []
+    }
+  },
+  "_web": {
+    "runs": [
+      {
+        "run": "_web-r1-hung",
+        "status": "RUNNING",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 01": 19,
+          "Stage 02": 24,
+          "Stage 03": 7
+        },
+        "tokens": {
+          "Stage 01": 56898,
+          "Stage 02": 71166,
+          "Stage 03": 9678
+        },
+        "total_calls": 50,
+        "total_tokens": 137742,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "_web-r2-hung",
+        "status": "RUNNING",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 01": 19,
+          "Stage 02": 24,
+          "Stage 03": 7
+        },
+        "tokens": {
+          "Stage 01": 56131,
+          "Stage 02": 69344,
+          "Stage 03": 10991
+        },
+        "total_calls": 50,
+        "total_tokens": 136466,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 2,
+      "schema_field_sets": 2,
+      "requirements": {
+        "REQ-1.2": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0
+          ],
+          "api_counts": []
+        },
+        "REQ-2.2": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0
+          ],
+          "api_counts": []
+        },
+        "REQ-3.1": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0
+          ],
+          "api_counts": []
+        },
+        "REQ-4.1": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0
+          ],
+          "api_counts": []
+        }
+      },
+      "api_totals": []
+    }
+  },
+  "lite": {
+    "runs": [
+      {
+        "run": "lite-r1",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 8,
+          "Stage 03": 8,
+          "Stage 05": 2,
+          "Stage 06": 8
+        },
+        "tokens": {
+          "Stage 02": 15715,
+          "Stage 03": 12680,
+          "Stage 05": 1835,
+          "Stage 06": 52527
+        },
+        "total_calls": 26,
+        "total_tokens": 82757,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "lite-r2",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 8,
+          "Stage 03": 8,
+          "Stage 05": 2,
+          "Stage 06": 8
+        },
+        "tokens": {
+          "Stage 02": 16123,
+          "Stage 03": 16171,
+          "Stage 05": 2158,
+          "Stage 06": 55184
+        },
+        "total_calls": 26,
+        "total_tokens": 89636,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "lite-r3",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 8,
+          "Stage 03": 8,
+          "Stage 05": 2,
+          "Stage 06": 8
+        },
+        "tokens": {
+          "Stage 02": 15067,
+          "Stage 03": 16869,
+          "Stage 05": 2012,
+          "Stage 06": 63744
+        },
+        "total_calls": 26,
+        "total_tokens": 97692,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 1,
+      "schema_field_sets": 2,
+      "requirements": {
+        "REQ-1.1": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-2.1": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-2.2": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-2.3": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            4,
+            4,
+            4
+          ],
+          "api_counts": [
+            1,
+            2,
+            2
+          ]
+        },
+        "REQ-2.4": {
+          "distinct_obligations": 2,
+          "distinct_writes": 2,
+          "write_counts": [
+            2,
+            3,
+            2
+          ],
+          "api_counts": [
+            2,
+            2,
+            2
+          ]
+        },
+        "REQ-2.5": {
+          "distinct_obligations": 1,
+          "distinct_writes": 1,
+          "write_counts": [
+            1,
+            1,
+            1
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-3.1": {
+          "distinct_obligations": 3,
+          "distinct_writes": 2,
+          "write_counts": [
+            5,
+            5,
+            5
+          ],
+          "api_counts": [
+            2,
+            2,
+            1
+          ]
+        },
+        "REQ-3.2": {
+          "distinct_obligations": 3,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "api_totals": [
+        9,
+        9,
+        10
+      ]
+    }
+  },
+  "ticket": {
+    "runs": [
+      {
+        "run": "ticket-r1",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 4,
+          "Stage 03": 4,
+          "Stage 05": 2,
+          "Stage 06": 4
+        },
+        "tokens": {
+          "Stage 02": 9038,
+          "Stage 03": 11517,
+          "Stage 05": 2975,
+          "Stage 06": 32903
+        },
+        "total_calls": 14,
+        "total_tokens": 56433,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "ticket-r2",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 4,
+          "Stage 03": 4,
+          "Stage 05": 2,
+          "Stage 06": 4
+        },
+        "tokens": {
+          "Stage 02": 10135,
+          "Stage 03": 9836,
+          "Stage 05": 2964,
+          "Stage 06": 27902
+        },
+        "total_calls": 14,
+        "total_tokens": 50837,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "ticket-r3",
+        "status": "GREEN",
+        "failed_stage": null,
+        "error": "",
+        "calls": {
+          "Stage 02": 4,
+          "Stage 03": 4,
+          "Stage 05": 2,
+          "Stage 06": 4
+        },
+        "tokens": {
+          "Stage 02": 11206,
+          "Stage 03": 12769,
+          "Stage 05": 3265,
+          "Stage 06": 31181
+        },
+        "total_calls": 14,
+        "total_tokens": 58421,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 2,
+      "schema_field_sets": 2,
+      "requirements": {
+        "REQ-1": {
+          "distinct_obligations": 2,
+          "distinct_writes": 1,
+          "write_counts": [
+            0,
+            0,
+            0
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-2": {
+          "distinct_obligations": 2,
+          "distinct_writes": 2,
+          "write_counts": [
+            14,
+            14,
+            14
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        },
+        "REQ-3": {
+          "distinct_obligations": 3,
+          "distinct_writes": 2,
+          "write_counts": [
+            3,
+            3,
+            3
+          ],
+          "api_counts": [
+            2,
+            1,
+            2
+          ]
+        },
+        "REQ-4": {
+          "distinct_obligations": 3,
+          "distinct_writes": 1,
+          "write_counts": [
+            1,
+            1,
+            1
+          ],
+          "api_counts": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "api_totals": [
+        4,
+        4,
+        4
+      ]
+    }
+  },
+  "web": {
+    "runs": [
+      {
+        "run": "web-r1",
+        "status": "FAILED",
+        "failed_stage": "02_build_db_schema",
+        "error": "Text model request failed: Error code: 403 - Model is not in the team allowed list.",
+        "calls": {
+          "Stage 02": 15
+        },
+        "tokens": {
+          "Stage 02": 31901
+        },
+        "total_calls": 15,
+        "total_tokens": 31901,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "web-r2",
+        "status": "FAILED",
+        "failed_stage": "02_build_db_schema",
+        "error": "Text model request failed: Error code: 403 - Model is not in the team allowed list.",
+        "calls": {
+          "Stage 02": 14
+        },
+        "tokens": {
+          "Stage 02": 31976
+        },
+        "total_calls": 14,
+        "total_tokens": 31976,
+        "multi_attempt": {},
+        "repairs": []
+      },
+      {
+        "run": "web-r3",
+        "status": "FAILED",
+        "failed_stage": "02_build_db_schema",
+        "error": "Text model request failed: Error code: 403 - Model is not in the team allowed list.",
+        "calls": {
+          "Stage 02": 12
+        },
+        "tokens": {
+          "Stage 02": 32294
+        },
+        "total_calls": 12,
+        "total_tokens": 32294,
+        "multi_attempt": {},
+        "repairs": []
+      }
+    ],
+    "variance": {
+      "schema_entity_sets": 3,
+      "schema_field_sets": 3,
+      "requirements": {},
+      "api_totals": []
+    }
+  }
+}
