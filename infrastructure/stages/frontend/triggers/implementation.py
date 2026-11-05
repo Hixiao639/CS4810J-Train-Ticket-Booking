@@ -77,7 +77,8 @@ manufacture Given state.
 Open each page through its route from page_subtrees with page.goto(route), then wait
 for the page root's data-testid before interacting. If a supplied page does not render
 its root test id, keep that expectation as application feedback instead of choosing a
-different selector. Drive actions through the browser, without mocks or injected UI state. Prefer supplied
+different selector. Use setup values distinct from default frontend sample values so missing API loads cannot pass accidentally. Cover every supplied scenario, including cancellation and reopening an editor where present.
+Drive actions through the browser, without mocks or injected UI state. Prefer supplied
 UI IDs for stable selectors. Assert the visible business result with retrying Playwright
 assertions, then check a small persisted business outcome only when necessary. Do not
 assert every DB field, full-table snapshots, exact cookie/hash encodings, generated IDs,
@@ -111,12 +112,14 @@ Ordinary helper functions may be shared through supplied writable sources.
 The compiler captures native events, synchronizes UI input, registers handlers, owns
 central frontend data and provides routing/API access. UiTriggerContext contains:
 - data: current frontend variable values, exposed as a readonly record.
+- params: decoded parameters of the current URL. Use these to load persisted data on direct navigation or reload; initial frontend sample values are not persisted identity.
 - input: optional value (string), checked (boolean) and key (string). For clicks, value uses the trigger source data-value, button value, or visible source text; native input values remain unchanged.
 - trigger: {id, source, event}.
 - update(patch): merge frontend variable values into shared state.
 - api(apiId, {params, query, body, headers, credentials}): perform the canonical HTTP call
   and return {status, body:unknown, headers}.
 - navigate(pageId): navigate using a PAGE ID from page_subtrees, not its root ELEMENT ID.
+  Pass explicit route parameters as the optional second navigate argument when state binding names differ.
   Resolve a navigation action's target root to its owning page through page_subtrees.
 
 Implement the guard, ordered action conditions, request construction, response handling,
@@ -140,7 +143,7 @@ without weakening tests or hardcoding fixture values.
 
 
 def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts,
-        model, console, report, max_turns=10, max_tests=2):
+        model, console, report, max_turns=10, max_tests=2, reuse_tests=False):
     """Implement design one requirement at a time through real-app E2E TDD.
 
     Prepare dependencies/runtime, generate and freeze key scenario tests, then
@@ -230,9 +233,17 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
             test_workspace = selection.workspace(target=("e2e_test", rid), existing=relative,
                 references=["frontend/src/ui-runtime.ts", FIXTURE, "backend/tests/support/context.ts",
                     *scoped_pages, *scoped_apis])
-            agent = run_file_agent(model, TEST_INSTRUCTIONS, test_context,
-                test_workspace, test_gate, max_turns, console, label + " / Test Generation",
-                feedback_filter=lambda value: selection.feedback(test_workspace, value))
+            agent = None
+            if reuse_tests and test_workspace.new_file is None and (output / relative).is_file():
+                try:
+                    agent = {"turns": 0, "checks": test_gate()}
+                    report["requirements"][rid]["reused_test"] = True
+                except (ValueError, RuntimeError):
+                    pass
+            if agent is None:
+                agent = run_file_agent(model, TEST_INSTRUCTIONS, test_context,
+                    test_workspace, test_gate, max_turns, console, label + " / Test Generation",
+                    feedback_filter=lambda value: selection.feedback(test_workspace, value))
             report["requirements"][rid]["test_turns"] = agent["turns"]
             report["requirements"][rid]["test_path"] = relative
 

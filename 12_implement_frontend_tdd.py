@@ -13,7 +13,7 @@ from infrastructure.utils.files import save_json
 
 
 def implement_frontend_triggers(input_dir: Path, arc_dir: Path, pause: bool = False,
-        max_turns: int = 10, max_tests: int = 2) -> dict:
+        max_turns: int = 10, max_tests: int = 2, reuse_tests: bool = False) -> dict:
     if min(max_turns, max_tests) < 1:
         raise ValueError("--max-turns and --max-tests must be positive")
     tree, schema, backend, ui, interactions, images, contexts = load_e2e_context(arc_dir, input_dir)
@@ -27,7 +27,7 @@ def implement_frontend_triggers(input_dir: Path, arc_dir: Path, pause: bool = Fa
             return report
         model = TextModel(json_mode=False) if any(interactions["requirements"][rid] or tree.own_steps[rid] for rid in tree.leaves) else None
         result = run_trigger_tdd(arc_dir, tree, schema, backend, ui, interactions, images,
-            contexts, model, DemoConsole(pause), report, max_turns, max_tests)
+            contexts, model, DemoConsole(pause), report, max_turns, max_tests, reuse_tests=reuse_tests)
         print(f"Frontend functional smoke {result['status']}: {result['summary']}\nReport: {arc_dir / 'frontend_e2e.json'}", flush=True)
         return result
     except BaseException as error:

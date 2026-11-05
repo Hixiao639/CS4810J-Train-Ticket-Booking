@@ -5,6 +5,9 @@ from copy import deepcopy
 
 
 INSTRUCTIONS = """Design a complete UI and its frontend data for the current requirement.
+Use durable route identity for persisted detail/editor pages. If an item name is unique
+only inside a parent, include both parent and item identity in the route. Prefer route
+parameter names matching the state binding (e.g. itemTitle for item.title).
 The result is consumed by a component generator: page metadata alone cannot produce
 any controls. Design the actual element tree and variables, not just pages or fixtures.
 Use requirement scenarios and visual references as evidence; reuse retrieved UI records

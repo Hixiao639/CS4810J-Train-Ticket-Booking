@@ -84,6 +84,7 @@ function routeData(path: string) {
 export function App() {
   const [data, setData] = useState<Record<string, unknown>>(() => ({ ...defaults, ...routeData(window.location.pathname) }));
   const live = useRef(data);
+  const host = useRef<HTMLDivElement>(null);
   const [navigation, setNavigation] = useState(0);
   const entered = useRef("");
   const epoch = useRef(0);
@@ -97,11 +98,12 @@ export function App() {
     live.current = { ...live.current, ...patch };
     setData(live.current);
   };
-  const navigate = (id: string) => {
+  const navigate = (id: string, params: Record<string, string> = {}) => {
     const page = pages.find(item => item.id === id);
     if (!page) throw new Error(`Unknown page: ${id}`);
     epoch.current += 1;
     const path = page.route.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (_, name: string) => {
+      if (params[name] != null) return encodeURIComponent(params[name]);
       const keys = Object.keys(live.current).filter(key => normalizedBinding(key) === normalizedBinding(name));
       if (keys.length !== 1 || live.current[keys[0]] == null) throw new Error(`No unique state binding for route parameter: ${name}`);
       return encodeURIComponent(String(live.current[keys[0]]));
@@ -115,12 +117,13 @@ export function App() {
     let started = epoch.current;
     const context: UiTriggerContext = {
       get data() { return live.current; }, input,
+      params: routeMatch(window.location.pathname)?.params ?? {},
       trigger: { id: trigger.id, source: trigger.source, event: trigger.event },
       update: patch => {
         if (started === epoch.current) update(patch);
       },
-      navigate: id => {
-        if (started === epoch.current) { navigate(id); started = epoch.current; }
+      navigate: (id, params) => {
+        if (started === epoch.current) { navigate(id, params); started = epoch.current; }
       },
       api: (id, request) => {
         return callApi(id, request);
@@ -170,8 +173,9 @@ export function App() {
       for (const trigger of triggers) if (trigger.source === selected.root && trigger.event === "mount") await invoke(trigger, {});
     })().catch(report);
   }, [navigation, pageId, fixture]);
+  useLayoutEffect(() => { syncControlValues(host.current, displayBindings, display); }, [display, pageId]);
   const Component = selected ? components[selected.id] : undefined;
-  return <div onClickCapture={event => capture("click", event)} onChangeCapture={event => capture("change", event)}
+  return <div ref={host} onClickCapture={event => capture("click", event)} onChangeCapture={event => capture("change", event)}
     onInputCapture={event => capture("input", event)} onSubmitCapture={event => capture("submit", event)}
     onKeyDownCapture={event => capture("keydown", event)} onKeyUpCapture={event => capture("keyup", event)}>
     {Component ? <Component key={pageId} data={display} /> : <main><h1>Page not found</h1></main>}
@@ -197,10 +201,10 @@ def sync_triggers(output, ui, design, backend, active_triggers):
             imports.append(f'import {{ {entry["export"]} as trigger{number} }} from {json.dumps(imported)};')
             registrations.append(f"  {json.dumps(tid)}: trigger{number},")
     save_text(output / TRIGGER_REGISTRY, "\n".join([*imports, "", "export const handlers: Record<string, UiTriggerHandler> = {", *registrations, "};", ""]))
-    imports = ['import { useEffect, useRef, useState } from "react";',
+    imports = ['import { useEffect, useLayoutEffect, useRef, useState } from "react";',
         'import type { ComponentType, SyntheticEvent, KeyboardEvent } from "react";',
         'import type { UiPageProps, UiTriggerContext } from "./ui-runtime";',
-        'import { initialPageData, syncInput } from "./ui-runtime";', 'import { callApi } from "./ui-api";', 'import { handlers } from "./ui-triggers";']
+        'import { initialPageData, syncInput, syncControlValues } from "./ui-runtime";', 'import { callApi } from "./ui-api";', 'import { handlers } from "./ui-triggers";']
     pages, components = [], []
     for number, (pid, page) in enumerate(ui["pages"].items()):
         entry = implementation_entrypoint(output, "page", pid)
@@ -215,6 +219,7 @@ def sync_triggers(output, ui, design, backend, active_triggers):
     source = "// Compiler-owned interaction state and trigger registration.\n" + "\n".join(imports) + "\n"
     source += "type Trigger = { id: string; source: string; event: string };\n"
     source += "const defaults: Record<string, unknown> = " + json.dumps({var: binding["initial"] for var, binding in ui["bindings"].items()}) + ";\n"
+    source += "const displayBindings: Record<string, string[]> = " + json.dumps({uid: node["data"] for uid, node in ui["elements"].items() if node.get("type") in {"input", "checkbox", "select"} and node.get("data")}) + ";\n"
     source += "const inputBindings: Record<string, string[]> = " + json.dumps({uid: node["data"] for uid, node in ui["elements"].items() if "user_write" in node.get("mode", []) and node.get("data")}) + ";\n"
     source += "const pages = " + json.dumps(pages) + ";\nconst components: Record<string, ComponentType<UiPageProps>> = {" + ", ".join(components) + "};\n"
     source += "const triggers: Trigger[] = " + json.dumps(triggers) + ";\n"
