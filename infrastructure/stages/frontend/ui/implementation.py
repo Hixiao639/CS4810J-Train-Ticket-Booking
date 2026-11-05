@@ -29,6 +29,8 @@ references through real elements, not a screenshot background in place of contro
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
 Respect prop.visible booleans or variable-equality rules and original visible text.
+A designed visible container or alert may have empty fixture content. Preserve a
+visible layout area (for example min-height) without inventing error text or data.
 
 Use defaultValue/defaultChecked for native editable controls. The host captures native
 input/change events for user_write bindings: checkbox values become booleans and other
