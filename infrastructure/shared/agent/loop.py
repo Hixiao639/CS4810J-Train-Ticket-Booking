@@ -46,6 +46,25 @@ def salvage_truncated(error: TruncatedOutput, files: FileWorkspace) -> dict:
     return feedback
 
 
+def check_signature(feedback) -> tuple:
+    """Identify a browser check result across rounds; empty when no Playwright report was reached."""
+    checks = feedback.get("checks", {}) if isinstance(feedback, dict) else {}
+    report = checks.get("e2e") if isinstance(checks.get("e2e"), dict) else checks
+    clean = lambda text: re.sub(r"\x1b\[[0-9;]*m", "", text)
+    failures = tuple(clean(item.split("Call log:")[0]).strip() for item in report.get("failures", []))
+    if failures:
+        return failures
+    errors = [error.get("message", "") if isinstance(error, dict) else str(error)
+        for error in report.get("errors", [])]
+    if not errors:
+        return ()
+    # Global errors (webServer did not start) carry no test failures; the crash
+    # output is their cause. Ports, timings and Vite's hashed temp config names
+    # change per run, so mask digit-bearing hex runs.
+    return ("errors", *(re.sub(r"[0-9a-f]*\d[0-9a-f]*", "#", clean(text)).strip()
+        for text in [*errors, report.get("stderr", "")]))
+
+
 class AgentExhausted(ValueError):
     """A recoverable task failure with the last real repair feedback."""
 
@@ -89,8 +108,7 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
                 else salvage_truncated(error, files) if isinstance(error, TruncatedOutput)
                 else response_feedback(error, response))
             feedback = [feedback_filter(rejected) if feedback_filter else rejected]
-            failures = getattr(error, "feedback", {}).get("checks", {}).get("failures", [])
-            signature = tuple(re.sub(r"\x1b\[[0-9;]*m", "", item.split("Call log:")[0]).strip() for item in failures)
+            signature = check_signature(getattr(error, "feedback", {}))
             if signature:
                 repeated = repeated + 1 if signature == previous_failure else 1
                 previous_failure = signature

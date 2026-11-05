@@ -50,6 +50,26 @@ class FileAgentTests(unittest.TestCase):
         result=run_file_agent(model,"",{},workspace,gate,10,Mock(),"improving")
         self.assertEqual(result['turns'],3)
 
+    def test_repeated_web_server_crash_stops_but_a_new_cause_continues(self):
+        from infrastructure.shared.agent.loop import AgentExhausted
+        from infrastructure.stages.frontend.triggers.scope import TriggerCheckFailure
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        model=Mock(); model.generate_json.return_value={"edits":[]}
+        def crash(port, nested, cause="SqliteError: no such table: book"):
+            report={"returncode":1,"passed":0,"failed":0,"failures":[],
+                "errors":[{"message":"Error: Process from config.webServer was not able to start. Exit code: 1"}],
+                "stderr":f"[WebServer] {cause}\n[WebServer]     at listen (127.0.0.1:{port})"}
+            # Test generation reports Playwright directly; implementation nests it under e2e.
+            return TriggerCheckFailure("failed",{"typecheck":{"returncode":0},"e2e":report} if nested else report)
+        for nested in (False, True):
+            with self.subTest(nested=nested):
+                gate=Mock(side_effect=[crash(51234,nested),crash(51877,nested)])
+                with self.assertRaises(AgentExhausted) as raised:
+                    run_file_agent(model,"",{},workspace,gate,10,Mock(),"server")
+                self.assertEqual(raised.exception.turns,2)
+                gate=Mock(side_effect=[crash(51234,nested),crash(51877,nested,"Error: Cannot find module './db'"),{"ok":True}])
+                self.assertEqual(run_file_agent(model,"",{},workspace,gate,10,Mock(),"server")["turns"],3)
+
     def test_scope_and_batch_validation_precede_all_writes(self):
         writable, reference = "src/current.ts", "src/frozen.ts"
         save_text(self.root / writable, "original")
