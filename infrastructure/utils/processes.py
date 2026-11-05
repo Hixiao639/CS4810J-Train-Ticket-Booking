@@ -35,9 +35,10 @@ def stop_process(process) -> None:
         subprocess.run([shutil.which("taskkill") or "taskkill", "/PID", str(process.pid), "/T", "/F"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
     else:
+        # macOS reports EPERM, not ESRCH, when the owned group holds only unreaped zombies.
         try:
             os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
         try:
             process.wait(timeout=5)
@@ -46,7 +47,7 @@ def stop_process(process) -> None:
         # The parent can exit before a descendant; clean the remaining group too.
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):
             pass
     if process.poll() is None:
         process.kill()
