@@ -111,7 +111,7 @@ Ordinary helper functions may be shared through supplied writable sources.
 The compiler captures native events, synchronizes UI input, registers handlers, owns
 central frontend data and provides routing/API access. UiTriggerContext contains:
 - data: current frontend variable values, exposed as a readonly record.
-- input: optional value (string), checked (boolean) and key (string) for the native event.
+- input: optional value (string), checked (boolean) and key (string). For clicks, value uses the trigger source data-value, button value, or visible source text; native input values remain unchanged.
 - trigger: {id, source, event}.
 - update(patch): merge frontend variable values into shared state.
 - api(apiId, {params, query, body, headers, credentials}): perform the canonical HTTP call

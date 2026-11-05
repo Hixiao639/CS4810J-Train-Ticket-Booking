@@ -10,6 +10,7 @@ import json
 from infrastructure.stages.frontend.ui.runtime import UI_RUNTIME
 from infrastructure.shared.project.entrypoints import import_path, implementation_entrypoint, selected_path, remember_path
 from infrastructure.utils.files import save_text
+from infrastructure.shared.project.routes import runtime_route
 
 TRIGGER_REGISTRY = "frontend/src/ui-triggers.ts"
 API_CLIENT = "frontend/src/ui-api.ts"
@@ -53,14 +54,41 @@ export async function callApi(apiId: string, request: UiApiRequest = {}): Promis
 '''
 
 APP_SOURCE = '''
+const normalizedBinding = (value: string) => value.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+function routeMatch(path: string) {
+  const actual = path.split("/").filter(Boolean);
+  const ordered = [...pages].sort((a, b) =>
+    b.route.split("/").filter(part => part && !part.startsWith(":")).length -
+    a.route.split("/").filter(part => part && !part.startsWith(":")).length);
+  for (const page of ordered) {
+    const pattern = page.route.split("/").filter(Boolean);
+    if (pattern.length !== actual.length) continue;
+    const params: Record<string, string> = {};
+    if (pattern.every((part, index) => {
+      if (!part.startsWith(":")) return part === actual[index];
+      try { params[part.slice(1)] = decodeURIComponent(actual[index]); return true; }
+      catch { return false; }
+    })) return { page, params };
+  }
+}
+function routeData(path: string) {
+  const matched = routeMatch(path);
+  const patch: Record<string, unknown> = {};
+  if (!matched || initialPageData(matched.page.id, defaults) !== defaults) return patch;
+  for (const [name, value] of Object.entries(matched.params)) {
+    const keys = Object.keys(defaults).filter(key => normalizedBinding(key) === normalizedBinding(name));
+    if (keys.length === 1) patch[keys[0]] = value;
+  }
+  return patch;
+}
 export function App() {
-  const [data, setData] = useState<Record<string, unknown>>(() => ({ ...defaults }));
+  const [data, setData] = useState<Record<string, unknown>>(() => ({ ...defaults, ...routeData(window.location.pathname) }));
   const live = useRef(data);
   const [navigation, setNavigation] = useState(0);
   const entered = useRef("");
   const epoch = useRef(0);
   const route = window.location.pathname;
-  const selected = pages.find(page => page.route === route);
+  const selected = routeMatch(route)?.page;
   const pageId = selected?.id ?? "";
   const display = initialPageData(pageId, data);
   const fixture = display !== data;
@@ -73,7 +101,12 @@ export function App() {
     const page = pages.find(item => item.id === id);
     if (!page) throw new Error(`Unknown page: ${id}`);
     epoch.current += 1;
-    window.history.pushState({}, "", page.route);
+    const path = page.route.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (_, name: string) => {
+      const keys = Object.keys(live.current).filter(key => normalizedBinding(key) === normalizedBinding(name));
+      if (keys.length !== 1 || live.current[keys[0]] == null) throw new Error(`No unique state binding for route parameter: ${name}`);
+      return encodeURIComponent(String(live.current[keys[0]]));
+    });
+    window.history.pushState({}, "", path);
     setNavigation(value => value + 1);
   };
   const invoke = async (trigger: Trigger, input: UiTriggerContext["input"]) => {
@@ -102,9 +135,10 @@ export function App() {
     if (fixture) return;
     let target = event.target instanceof Element ? event.target : null;
     const sources: string[] = [];
+    const sourceElements = new Map<string, Element>();
     while (target && target !== event.currentTarget) {
       const id = target.getAttribute("data-testid");
-      if (id) sources.push(id);
+      if (id) { sources.push(id); sourceElements.set(id, target); }
       target = target.parentElement;
     }
     const matches = sources.flatMap(source => triggers.filter(trigger => trigger.source === source && trigger.event === kind));
@@ -113,12 +147,17 @@ export function App() {
     const input = { value: control.value, checked: control.checked, key: (event as KeyboardEvent).key };
     void (async () => {
       for (const trigger of matches) {
-        await invoke(trigger, input);
+        const source = sourceElements.get(trigger.source);
+        const native = source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement || source instanceof HTMLSelectElement;
+        const value = kind === "click" && source && !native
+          ? source.getAttribute("data-value") ?? ((source instanceof HTMLButtonElement && source.value) || source.textContent?.trim() || input.value)
+          : input.value;
+        await invoke(trigger, { ...input, value });
       }
     })().catch(report);
   };
   useEffect(() => {
-    const pop = () => { epoch.current += 1; setNavigation(value => value + 1); };
+    const pop = () => { epoch.current += 1; update(routeData(window.location.pathname)); setNavigation(value => value + 1); };
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, []);
@@ -147,7 +186,7 @@ def sync_triggers(output, ui, design, backend, active_triggers):
     active.intersection_update(design["triggers"])
     save_text(output / "frontend/src/ui-runtime.ts", UI_RUNTIME)
     client = 'import type { UiApiRequest, UiApiResponse } from "./ui-runtime";\n'
-    client += "const catalog: Record<string, { method: string; path: string }> = " + json.dumps({aid: {"method": api["signature"]["method"], "path": api["signature"]["path"]} for aid, api in backend["apis"].items()}) + ";\n"
+    client += "const catalog: Record<string, { method: string; path: string }> = " + json.dumps({aid: {"method": api["signature"]["method"], "path": runtime_route(api["signature"]["path"])} for aid, api in backend["apis"].items()}) + ";\n"
     save_text(output / API_CLIENT, client + CLIENT_SOURCE)
     imports = ['import type { UiTriggerHandler } from "./ui-runtime";']
     registrations = []
@@ -169,7 +208,7 @@ def sync_triggers(output, ui, design, backend, active_triggers):
             imports.append(f'import {{ {entry["export"]} as Page{number} }} from {json.dumps(import_path("frontend/src/App.tsx", entry["path"], extension=""))};')
         else:
             imports.append(f'const Page{number} = (_props: UiPageProps) => <main><h1>UI implementation pending</h1></main>;')
-        pages.append({"id": pid, "route": page["route"], "root": page["root"]})
+        pages.append({"id": pid, "route": runtime_route(page["route"]), "root": page["root"]})
         components.append(f"{json.dumps(pid)}: Page{number}")
     triggers = [{"id": tid, "source": trigger["source"], "event": trigger["event"]}
         for tid, trigger in design["triggers"].items() if tid in active]
