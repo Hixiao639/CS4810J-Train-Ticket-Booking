@@ -6,7 +6,8 @@ from pathlib import Path
 
 from infrastructure.utils.cli import create_parser, resolve_directories
 from infrastructure.shared.models.text import TextModel
-from infrastructure.stages.database.obligations.records import normalize_inference, normalize_obligations
+from infrastructure.stages.database.obligations.records import (normalize_inference,
+    normalize_obligations, require_step_write_support)
 from infrastructure.utils.presentation.console import DemoConsole
 from infrastructure.utils.presentation.formatting import format_schema
 from infrastructure.utils.presentation.logging import console_log
@@ -33,9 +34,13 @@ Infer requirement effects from its description and complete scenarios. Infer eac
 step's effects from its own Given/When/Then and requirement context. Keep these
 records independent: do not copy the requirement's writes into every step or force
 parent/step containment equality. References provide context, not inherited effects.
+When the requirement has steps, each requirement write must also be written by at
+least one of its own steps; a step may omit writes performed by other steps.
 
 Given fixtures describe existing state, not writes performed by the behavior under
-test. Rejection and instructions to leave data unchanged do not imply writes.
+test. Description statements that data is created or persisted by other flows (for
+example, records "created through the UI") are context, not this requirement's writes.
+Rejection and instructions to leave data unchanged do not imply writes.
 Include lookup, filter and join keys in reads, and persisted generated keys in writes.
 A field can occur in both arrays. Read/write sets describe possible behavior across
 branches, not effects required on every invocation. Related fields are candidates;
@@ -88,6 +93,7 @@ def infer_db_obligations(arc_dir: Path, pause: bool = False, top_k: int = 6, max
         }
         def accept(response):
             inferred = normalize_inference(response, tree.own_steps[rid])
+            require_step_write_support(rid, inferred)
             summary = format_obligations({rid: inferred["requirement"], **inferred["steps"]})
             return inferred, summary
 
