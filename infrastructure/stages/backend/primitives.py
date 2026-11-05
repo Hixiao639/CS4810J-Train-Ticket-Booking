@@ -11,6 +11,18 @@ class ObligationCoverageError(ValueError):
         super().__init__(f"Obligation Propagation failed for {rid}: {self.feedback}")
 
 
+class ApiProposalFormatError(ValueError):
+    def __init__(self, rid, response):
+        self.feedback = {"requirement_id": rid,
+            "required_top_level_keys": ["apis", "requirement_apis"],
+            "received_top_level_keys": list(response) if isinstance(response, dict) else [],
+            "response_shape": {"apis": "object of complete new/updated API definitions",
+                "requirement_apis": "array of API IDs for the CURRENT requirement, including reused IDs"}}
+        super().__init__("Return both top-level keys: apis (object) and requirement_apis "
+            "(array of string API IDs). API definitions alone are incomplete; do not infer "
+            "the current requirement's associations from all returned API definitions.")
+
+
 def coverage(required, apis):
     combined = union(apis)
     return {"missing": difference(required, combined), "excess": difference(combined, required)}
@@ -30,6 +42,10 @@ def validate_design(design, obligations, complete=True, tree=None):
 
 
 def apply_decomposition(design, response, rid, obligations, tree=None):
+    if (not isinstance(response, dict) or not isinstance(response.get("apis"), dict)
+            or not isinstance(response.get("requirement_apis"), list)
+            or any(not isinstance(aid, str) for aid in response["requirement_apis"])):
+        raise ApiProposalFormatError(rid, response)
     result = deepcopy(design)
     result["apis"].update(deepcopy(response["apis"]))
     result["requirements"][rid] = response["requirement_apis"]
