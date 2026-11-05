@@ -1,0 +1,14 @@
+--- a/frontend/src/triggers/trigger-20a7bfe8e4481b06.ts
++++ b/frontend/src/triggers/trigger-20a7bfe8e4481b06.ts
+@@ -4,2 +4,2 @@
+-  const bookName = typeof context.data["page.book.name"] === "string" ? (context.data["page.book.name"] as string) : "";
+-  const pageTitle = typeof context.data["page.title"] === "string" ? (context.data["page.title"] as string) : "";
++  const bookName = context.params.bookName ?? (typeof context.data["page.book.name"] === "string" ? context.data["page.book.name"] as string : "");
++  const pageTitle = context.params.pageTitle ?? (typeof context.data["page.title"] === "string" ? context.data["page.title"] as string : "");
+--- a/frontend/src/triggers/trigger-f065427ca82d89e0.ts
++++ b/frontend/src/triggers/trigger-f065427ca82d89e0.ts
+@@ -4,2 +4,2 @@
+-  const bookName = typeof context.data["page.book.name"] === "string" ? (context.data["page.book.name"] as string) : "";
+-  const pageTitle = typeof context.data["page.title"] === "string" ? (context.data["page.title"] as string) : "";
++  const bookName = context.params.bookName ?? (typeof context.data["page.book.name"] === "string" ? context.data["page.book.name"] as string : "");
++  const pageTitle = context.params.pageTitle ?? (typeof context.data["page.title"] === "string" ? context.data["page.title"] as string : "");

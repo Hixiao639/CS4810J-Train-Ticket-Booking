@@ -1,0 +1,11 @@
+{
+  "old": {
+    "page_view": "/pages/:pageName",
+    "page_edit": "/pages/:pageName/edit"
+  },
+  "new": {
+    "page_view": "/books/:bookName/pages/:pageTitle",
+    "page_edit": "/books/:bookName/pages/:pageTitle/edit"
+  },
+  "reason": "Page titles are scoped to a parent book; route identity must survive reload. Old direct-page test archived for replacement with public parent-to-page flow."
+}

@@ -1,0 +1,7 @@
+{
+  "frontend/src/book_edit.tsx": "79587b1bda802fc22a27aba3c922307f88b8171025f6b8d8e4f5b6d015435b57",
+  "frontend/src/triggers/trigger-480b299d06aec6b1.ts": "2773686a448578c5db987db74424398f37c3cf287e7c959f9985023c19a5e528",
+  "frontend/src/triggers/trigger-e0518c5856d8671d.ts": "19a9c4b250095a46720bdd271bb69436c3b2b207e3d1e61ad65f7b2d6566919d",
+  "frontend/src/triggers/trigger-29ed9d8fbc018a70.ts": "baab4c33cc31208ecf0565445b2bbdc86b7afeef3c36096a3318cec1125a12de",
+  "frontend/tests/e2e/req-2-4-book-metadata.spec.ts": "7a4c64a811b7b3b1fc9d2168fe14baa9946f2d2fca15de131d9f8bf54e8d950b"
+}

@@ -1,0 +1,19 @@
+{
+  "returncode": 1,
+  "elapsed_seconds": 10.435587958432734,
+  "output": "{\n  \"returncode\": 1,\n  \"elapsed_seconds\": 10.435587958432734,\n  \"test_seconds\": 9.563007,\n  \"passed\": 4,\n  \"failed\": 1,\n  \"skipped\": 0,\n  \"flaky\": 0,\n  \"errors\": [],\n  \"failures\": [\n    \"Error: \\u001b[2mexpect(\\u001b[22m\\u001b[31mlocator\\u001b[39m\\u001b[2m).\\u001b[22mtoHaveText\\u001b[2m(\\u001b[22m\\u001b[32mexpected\\u001b[39m\\u001b[2m)\\u001b[22m failed\\n\\nLocator:  getByTestId('UI-book-title')\\nExpected: \\u001b[32m\\\"Reload Book 5.2.2\\\"\\u001b[39m\\nReceived: \\u001b[31m\\\"Book 6.1.1\\\"\\u001b[39m\\nTimeout:  5000ms\\n\\nCall log:\\n\\u001b[2m  - Expect \\\"toHaveText\\\" getByTestId('UI-book-title') with timeout 5000ms\\u001b[22m\\n\\u001b[2m  - waiting for getByTestId('UI-book-title')\\u001b[22m\\n\\u001b[2m    14 \u00d7 locator resolved to <h1 data-testid=\\\"UI-book-title\\\" class=\\\"mb-2 text-3xl font-bold text-slate-900\\\">Book 6.1.1</h1>\\u001b[22m\\n\\u001b[2m       - unexpected value \\\"Book 6.1.1\\\"\\u001b[22m\\n\\n\\n  43 |   await page.reload();\\n  44 |   await expect(page.getByTestId(\\\"UI-book-page\\\")).toBeVisible();\\n> 45 |   await expect(page.getByTestId(\\\"UI-book-title\\\")).toHaveText(\\\"Reload Book 5.2.2\\\");\\n     |                                                   ^\\n  46 |   await expect(page.getByTestId(\\\"UI-book-description\\\")).toHaveText(\\\"Persisted reload description\\\");\\n  47 | });\\n  48 |\\n    at /Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/outputs/bookstack-lite-continued-20261105/frontend/tests/e2e/REQ-2.2.spec.ts:45:51\"\n  ],\n  \"files\": {\n    \"REQ-1.1.spec.ts\": 1,\n    \"REQ-2.1.spec.ts\": 2,\n    \"REQ-2.2.spec.ts\": 2\n  }\n}",
+  "test_seconds": 9.563007,
+  "passed": 4,
+  "failed": 1,
+  "skipped": 0,
+  "flaky": 0,
+  "errors": [],
+  "failures": [
+    "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m failed\n\nLocator:  getByTestId('UI-book-title')\nExpected: \u001b[32m\"Reload Book 5.2.2\"\u001b[39m\nReceived: \u001b[31m\"Book 6.1.1\"\u001b[39m\nTimeout:  5000ms\n\nCall log:\n\u001b[2m  - Expect \"toHaveText\" getByTestId('UI-book-title') with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('UI-book-title')\u001b[22m\n\u001b[2m    14 \u00d7 locator resolved to <h1 data-testid=\"UI-book-title\" class=\"mb-2 text-3xl font-bold text-slate-900\">Book 6.1.1</h1>\u001b[22m\n\u001b[2m       - unexpected value \"Book 6.1.1\"\u001b[22m\n\n\n  43 |   await page.reload();\n  44 |   await expect(page.getByTestId(\"UI-book-page\")).toBeVisible();\n> 45 |   await expect(page.getByTestId(\"UI-book-title\")).toHaveText(\"Reload Book 5.2.2\");\n     |                                                   ^\n  46 |   await expect(page.getByTestId(\"UI-book-description\")).toHaveText(\"Persisted reload description\");\n  47 | });\n  48 |\n    at /Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking/outputs/bookstack-lite-continued-20261105/frontend/tests/e2e/REQ-2.2.spec.ts:45:51"
+  ],
+  "files": {
+    "REQ-1.1.spec.ts": 1,
+    "REQ-2.1.spec.ts": 2,
+    "REQ-2.2.spec.ts": 2
+  }
+}
