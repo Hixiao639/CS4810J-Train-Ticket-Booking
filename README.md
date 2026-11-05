@@ -96,4 +96,12 @@ uv run scripts/fetch_bookstack.py --output ../materials/bookstack
 
 Only the team leader uploads the agent source ZIP and runs original `arc-bench-web--bookstack`. Local application snapshots are debugging artifacts, not agent submissions.
 
+The leader can generate the submission directly after pulling this branch, with no model calls or local credentials:
+
+```bash
+python3 scripts/package_agent.py --commit 50f70ec53c62567c62d096ebddf7f80daed1dc62 --output ../bookstack-submission/agent.zip
+```
+
+See [the leader handoff](experiments/bookstack/2026-11-05-组长提交说明.md) for branch setup, archive checksums, and upload details.
+
 The 2026-11-05 continuation now passes backend 46/46, UI 24/24 and E2E 13/13 after documented manual assistance. See [the continuation record](experiments/bookstack/2026-11-05-继续本地验证.md) and [verification summary](experiments/bookstack/continued-20261105/summary.json). This is not a clean unattended compilation or an official platform result.
