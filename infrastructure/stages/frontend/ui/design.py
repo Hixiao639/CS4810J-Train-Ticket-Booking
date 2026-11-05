@@ -1,13 +1,16 @@
 """Canonical UI/data records and incremental design updates."""
 
 from copy import deepcopy
+import re
 
 
 
 INSTRUCTIONS = """Design a complete UI and its frontend data for the current requirement.
 Use durable route identity for persisted detail/editor pages. If an item name is unique
-only inside a parent, include both parent and item identity in the route. Prefer route
-parameter names matching the state binding (e.g. itemTitle for item.title).
+only inside a parent, include both parent and item identity in the route. Each route
+parameter must match, ignoring case and punctuation, exactly one variable used by that
+page's own elements (e.g. :itemTitle for item.title, :pageBookName for page.book.name);
+the host restores that variable from the URL on reload.
 The result is consumed by a component generator: page metadata alone cannot produce
 any controls. Design the actual element tree and variables, not just pages or fixtures.
 Use requirement scenarios and visual references as evidence; reuse retrieved UI records
@@ -104,6 +107,50 @@ def undefined_bindings(design: dict) -> dict:
     return undefined
 
 
+class RouteBindingError(ValueError):
+    """The runtime restores route identity only into a uniquely named variable of that page."""
+    def __init__(self, issues):
+        super().__init__(f"Route parameters without a unique page variable: {issues}")
+        self.feedback = {"route_parameters": issues,
+            "repair": "Name each route parameter after the variable that holds that identity on the same "
+                "page, ignoring case and punctuation: :pageBookName for page.book.name, :itemTitle for "
+                "item.title. Exactly one variable used by the page's elements may match. On reload the "
+                "host writes the URL value into that variable; a parameter matching only another page's "
+                "variable leaves this page with its default sample."}
+
+
+def binding_key(name: str) -> str:
+    """Route parameters and variables match on letters and digits only; the runtime uses the same rule."""
+    return re.sub(r"[^a-zA-Z0-9]", "", name).lower()
+
+
+def route_parameters(route: str) -> list[str]:
+    return re.findall(r"(?::|\{)([A-Za-z_][A-Za-z0-9_]*)", route)
+
+
+def page_variables(design: dict, pid: str) -> list[str]:
+    """Variables shown or tested by one page, in the scope the runtime uses for its route identity."""
+    names = set()
+    for node in page_elements(design, pid).values():
+        names.update(node.get("data", []))
+        rule = node.get("prop", {}).get("visible")
+        if isinstance(rule, dict):
+            names.add(rule.get("var"))
+    return sorted(name for name in names if name in design["bindings"])
+
+
+def route_binding_issues(design: dict) -> dict:
+    issues = {}
+    for pid, page in design["pages"].items():
+        variables = page_variables(design, pid)
+        unmatched = {name: [var for var in variables if binding_key(var) == binding_key(name)]
+            for name in route_parameters(page.get("route", ""))}
+        unmatched = {name: found for name, found in unmatched.items() if len(found) != 1}
+        if unmatched:
+            issues[pid] = {"route": page["route"], "parameter_matches": unmatched, "page_variables": variables}
+    return issues
+
+
 def empty_design() -> dict:
     """Keep UI/data and requirement associations in five independent registries."""
     return {"pages": {}, "elements": {}, "bindings": {}, "requirements": {}, "steps": {}}
@@ -175,4 +222,7 @@ def apply_proposal(design, proposal, rid, tree):
     undefined = undefined_bindings(updated)
     if undefined:
         raise UndefinedBindingError(undefined, updated["bindings"])
+    issues = route_binding_issues(updated)
+    if issues:
+        raise RouteBindingError(issues)
     return updated

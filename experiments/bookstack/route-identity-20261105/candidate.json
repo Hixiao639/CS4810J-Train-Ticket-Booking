@@ -1,0 +1,18 @@
+{
+  "compiler": "/Users/nuoxi/Desktop/codespace/courses/CS481/CS4810J-Train-Ticket-Booking",
+  "observed": {
+    "navigate": {
+      "url": "/items/B",
+      "title": "B",
+      "loaded": "loaded:B"
+    },
+    "reload": {
+      "url": "/items/C",
+      "title": "C",
+      "loaded": "loaded:C"
+    },
+    "errors": []
+  },
+  "navigate_identity_ok": true,
+  "reload_identity_ok": true
+}

@@ -24,8 +24,10 @@ class RouteLowering(unittest.TestCase):
         node=shutil.which('node')
         if not node:self.skipTest('Node required for runtime regression')
         source='''import assert from "node:assert/strict";
-const pages=[{id:"detail",route:"/items/:itemName",root:"detail"},{id:"new",route:"/items/new",root:"new"}];
-const defaults={"item.name":"fallback"};
+const pages=[{id:"detail",route:"/items/:itemName",root:"detail",variables:["item.name"]},{id:"new",route:"/items/new",root:"new",variables:[]},
+  {id:"child",route:"/items/:itemName/parts/:partTitle",root:"child",variables:["part.item.name","part.title"]},
+  {id:"scoped",route:"/parents/:parentItemName/parts/:partTitle",root:"scoped",variables:["parent.item.name","part.title"]}];
+const defaults={"item.name":"fallback","part.item.name":"","part.title":"","parent.item.name":""};
 let fixture=false;
 const initialPageData=(_page:string,data:object)=>fixture?{...data}:data;
 '''+APP_SOURCE.split('export function App()')[0]+'''
@@ -33,6 +35,8 @@ assert.equal(routeMatch("/items/new")?.page.id,"new");
 assert.deepEqual(routeData("/items/A%20B"),{"item.name":"A B"});
 assert.equal(routeMatch("/items/a%2Fb")?.params.itemName,"a/b");
 assert.equal(routeMatch("/items/%ZZ"),undefined);
+assert.deepEqual(routeData("/items/A/parts/B"),{"part.title":"B"});
+assert.deepEqual(routeData("/parents/A/parts/B"),{"parent.item.name":"A","part.title":"B"});
 fixture=true;assert.deepEqual(routeData("/items/example"),{});
 '''
         with TemporaryDirectory() as d:

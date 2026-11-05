@@ -470,6 +470,20 @@ class FrontendFlow(unittest.TestCase):
         design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
         self.assertIn("UI-example-search", existence_suite(design, "example-home"))
 
+    def test_route_parameter_must_name_a_variable_of_its_own_page(self):
+        from infrastructure.stages.frontend.ui.design import RouteBindingError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        proposal = deepcopy(EXAMPLE)
+        proposal["pages"]["example-home"]["route"] = "/users/:userName"
+        with self.assertRaises(RouteBindingError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        issue = caught.exception.feedback["route_parameters"]["example-home"]
+        self.assertEqual(issue["parameter_matches"], {"userName": []})
+        self.assertIn("session.username", issue["page_variables"])
+        proposal["pages"]["example-home"]["route"] = "/users/{sessionUsername}"
+        design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertEqual(design["pages"]["example-home"]["route"], "/users/{sessionUsername}")
+
     def test_playwright_global_errors_keep_web_server_stderr(self):
         from infrastructure.stages.frontend.ui.testing import parse_playwright_result
         report = {"suites": [], "stats": {"expected": 0, "unexpected": 0},

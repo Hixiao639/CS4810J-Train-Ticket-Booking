@@ -7,6 +7,7 @@ compiler activates only the triggers accepted or currently being implemented."""
 from hashlib import sha256
 import json
 
+from infrastructure.stages.frontend.ui.design import page_variables
 from infrastructure.stages.frontend.ui.runtime import UI_RUNTIME
 from infrastructure.shared.project.entrypoints import import_path, implementation_entrypoint, selected_path, remember_path
 from infrastructure.utils.files import save_text
@@ -55,6 +56,10 @@ export async function callApi(apiId: string, request: UiApiRequest = {}): Promis
 
 APP_SOURCE = '''
 const normalizedBinding = (value: string) => value.replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+const routeVariable = (page: { variables: string[] }, name: string) => {
+  const keys = page.variables.filter(key => normalizedBinding(key) === normalizedBinding(name));
+  return keys.length === 1 ? keys[0] : undefined;
+};
 function routeMatch(path: string) {
   const actual = path.split("/").filter(Boolean);
   const ordered = [...pages].sort((a, b) =>
@@ -76,8 +81,8 @@ function routeData(path: string) {
   const patch: Record<string, unknown> = {};
   if (!matched || initialPageData(matched.page.id, defaults) !== defaults) return patch;
   for (const [name, value] of Object.entries(matched.params)) {
-    const keys = Object.keys(defaults).filter(key => normalizedBinding(key) === normalizedBinding(name));
-    if (keys.length === 1) patch[keys[0]] = value;
+    const key = routeVariable(matched.page, name);
+    if (key) patch[key] = value;
   }
   return patch;
 }
@@ -104,11 +109,13 @@ export function App() {
     epoch.current += 1;
     const path = page.route.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (_, name: string) => {
       if (params[name] != null) return encodeURIComponent(params[name]);
-      const keys = Object.keys(live.current).filter(key => normalizedBinding(key) === normalizedBinding(name));
-      if (keys.length !== 1 || live.current[keys[0]] == null) throw new Error(`No unique state binding for route parameter: ${name}`);
-      return encodeURIComponent(String(live.current[keys[0]]));
+      const key = routeVariable(page, name);
+      if (!key || live.current[key] == null) throw new Error(`No unique state binding for route parameter: ${name}`);
+      return encodeURIComponent(String(live.current[key]));
     });
     window.history.pushState({}, "", path);
+    // The URL is the target page's identity; explicit params must reach its mount triggers.
+    update(routeData(path));
     setNavigation(value => value + 1);
   };
   const invoke = async (trigger: Trigger, input: UiTriggerContext["input"]) => {
@@ -212,7 +219,8 @@ def sync_triggers(output, ui, design, backend, active_triggers):
             imports.append(f'import {{ {entry["export"]} as Page{number} }} from {json.dumps(import_path("frontend/src/App.tsx", entry["path"], extension=""))};')
         else:
             imports.append(f'const Page{number} = (_props: UiPageProps) => <main><h1>UI implementation pending</h1></main>;')
-        pages.append({"id": pid, "route": runtime_route(page["route"]), "root": page["root"]})
+        pages.append({"id": pid, "route": runtime_route(page["route"]), "root": page["root"],
+            "variables": page_variables(ui, pid)})
         components.append(f"{json.dumps(pid)}: Page{number}")
     triggers = [{"id": tid, "source": trigger["source"], "event": trigger["event"]}
         for tid, trigger in design["triggers"].items() if tid in active]
