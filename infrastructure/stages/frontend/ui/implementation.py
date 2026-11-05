@@ -29,6 +29,9 @@ references through real elements, not a screenshot background in place of contro
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
 Respect prop.visible booleans or variable-equality rules and original visible text.
+A {name} in props is a template: inside an item element it is a field of the current
+array record (render one item per record); elsewhere it is the scalar variable in the
+element's data whose name ends with that segment. Render the value, not the braces.
 A designed visible container or alert may have empty fixture content. Preserve a
 visible layout area (for example min-height) without inventing error text or data.
 

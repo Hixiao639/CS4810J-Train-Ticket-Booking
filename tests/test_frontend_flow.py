@@ -499,6 +499,23 @@ class FrontendFlow(unittest.TestCase):
         proposal["elements"]["UI-example-book"]["type"] = "container"
         apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
 
+    def test_display_text_must_resolve_from_fixture_values(self):
+        from infrastructure.stages.frontend.ui.design import DisplayTestError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        proposal = deepcopy(EXAMPLE)
+        proposal["bindings"]["books.list"] = binding("array", [{"title": "Book 5.1"}], "Books")
+        proposal["elements"]["UI-example-books"] = node("list", "UI-example-home", ["books.list"], ["user_read"])
+        # Platform run 0d5e039032ba: an array-bound child with an item.* template and no item element.
+        proposal["elements"]["UI-example-book-title"] = node("button", "UI-example-books", ["books.list"], ["user_read"], text="{item.title}")
+        with self.assertRaises(DisplayTestError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn("{item.title}", caught.exception.feedback["unrenderable_pages"]["example-home"])
+        proposal["elements"]["UI-example-book"] = node("item", "UI-example-books", ["books.list"], ["user_read"])
+        proposal["elements"]["UI-example-book-title"].update(parent="UI-example-book", prop={"text": "{title}"})
+        design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn('toContainText("Book 5.1")', existence_suite(design, "example-home"))
+
     def test_playwright_global_errors_keep_web_server_stderr(self):
         from infrastructure.stages.frontend.ui.testing import parse_playwright_result
         report = {"suites": [], "stats": {"expected": 0, "unexpected": 0},

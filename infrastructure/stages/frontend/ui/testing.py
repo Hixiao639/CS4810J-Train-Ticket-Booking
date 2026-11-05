@@ -95,6 +95,12 @@ def existence_suite(design: dict, pid: str) -> str:
                     continue
                 prop = {key: fixture_text(value, display_values) if isinstance(value, str) else value
                     for key, value in node.get("prop", {}).items()}
+                unresolved = sorted({match for key in ("text", "label", "placeholder") if isinstance(prop.get(key), str)
+                    for match in re.findall(r"\{[A-Za-z_][\w.]*\}", prop[key])})
+                if unresolved:
+                    raise ValueError(f"Display text of {uid} keeps {', '.join(unresolved)} in fixture {name!r}; "
+                        "a template names a record field inside an item element or the last segment of a scalar "
+                        "variable in the element's own data, and the fixture must supply its value")
                 if kind in {"input", "checkbox", "select"}:
                     if prop.get("label"):
                         lines.append(f'  await expect({locator}).toHaveAccessibleName({json.dumps(prop["label"])});')

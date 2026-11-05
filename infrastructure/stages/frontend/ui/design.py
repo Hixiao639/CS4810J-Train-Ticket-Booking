@@ -43,6 +43,14 @@ label, placeholder, input_type, options, style, href, alt or heading level. Opti
 prop.visible is a boolean or {var:VARIABLE_NAME, equals:VALUE}. Express business
 behavior through triggers later, not expression strings embedded in props.
 
+LISTS AND TEXT TEMPLATES
+To show each record of an array variable, put one element of type item under a list;
+the item and its descendants list that array in data. Their text, label and placeholder
+props name record fields in braces: {title}, never {item.title}. Outside an item, {name}
+is the last segment of a scalar variable in the element's own data ({title} for
+book.title). Display tests replace templates from fixtures, so each fixture record must
+supply the fields its templates use.
+
 pages maps PAGE IDs to {name, route, root, images, fixtures}. route is a URL path, root
 is an ELEMENT ID, images lists supplied image IDs. fixtures maps display-state names
 to variable overrides; include default={} plus representative states within max_fixtures.
@@ -124,9 +132,13 @@ class DisplayTestError(ValueError):
     def __init__(self, issues):
         super().__init__(f"Display tests cannot be generated for pages: {issues}")
         self.feedback = {"unrenderable_pages": issues,
-            "repair": "An item element repeats over at most one array variable on its own data, and "
-                "an item may not sit inside another repeating item. Flatten nested lists into one "
-                "array of item records, or show the inner list on its own page or in a non-item element."}
+            "repair": "Fix each listed page. An item element repeats over at most one array variable on "
+                "its own data, and an item may not sit inside another repeating item; flatten nested lists "
+                "into one array of item records, or show the inner list on its own page or in a non-item "
+                "element. A {name} in text, label or placeholder is replaced from fixture values: inside an "
+                "item it is a field of the current record ({title}, never {item.title}); elsewhere it is the "
+                "last segment of a scalar variable in the element's own data. To show each record of an "
+                "array, put an item element under the list and template its children with field names."}
 
 
 def binding_key(name: str) -> str:
