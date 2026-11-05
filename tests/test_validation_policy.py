@@ -70,6 +70,30 @@ class ValidationPolicy(unittest.TestCase):
         self.assertEqual(result["requirements"]["REQ-A"]["write"], ["Note.text"])
         self.assertEqual(result["steps"]["STEP-REQ-A"]["write"], ["Note.text"])
 
+    def test_stage02_repairs_related_fields_missing_from_schema(self):
+        from test_backend_contracts import prepare_artifacts
+        stage = import_module("02_build_db_schema")
+        field = {"description": "key", "type": "uuid", "nullable": False, "primary_key": True,
+            "unique": True, "references": None, "constraints": []}
+        misplaced = {"related_fields": ["Note.id", "Session.id"],
+            "entities": {"Note": {"description": "n", "fields": {"id": field}}},
+            "Session": {"description": "s", "fields": {"id": field}}}
+        fixed = {"related_fields": ["Note.id", "Session.id"],
+            "entities": {key: misplaced.get(key) or misplaced["entities"][key] for key in ("Note", "Session")}}
+        requests = []
+        def generate(instructions, payload):
+            requests.append(deepcopy(payload))
+            return misplaced if len(requests) == 1 else fixed
+        with TemporaryDirectory() as temporary:
+            arc, _, _ = prepare_artifacts(Path(temporary))
+            with patch.object(stage, "TextModel", return_value=Mock(generate_json=generate)), \
+                    patch.object(stage, "DemoConsole", return_value=Mock()):
+                result = stage.build_db_schema(arc)
+        details = requests[1]["correction"]["details"]
+        self.assertEqual(details["related_fields_not_in_schema"], ["Session.id"])
+        self.assertIn("Session", details["response_top_level_keys"])
+        self.assertEqual(result["requirements"]["REQ-A"], ["Note.id", "Session.id"])
+
     def test_actual_test_failures_still_block_acceptance(self):
         backend_green({"returncode": 0, "tests": 1, "pass": 1, "fail": 0})
         browser_green({"returncode": 0, "passed": 1, "failed": 0})
