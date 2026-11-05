@@ -454,6 +454,22 @@ class FrontendFlow(unittest.TestCase):
         self.assertIn("UI-example-username", suite)
         self.assertIn("ExampleUser", suite)
 
+    def test_undefined_element_binding_is_rejected_with_repair_feedback(self):
+        from infrastructure.stages.frontend.ui.design import UndefinedBindingError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        proposal = deepcopy(EXAMPLE)
+        proposal["elements"]["UI-example-search"] = node("input", "UI-example-header",
+            ["sidebar.query"], ["user_write"], label="Search", visible={"var": "sidebar.open", "equals": True})
+        with self.assertRaises(UndefinedBindingError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertEqual(caught.exception.feedback["undefined_references"],
+            {"UI-example-search": ["sidebar.query", "sidebar.open"]})
+        proposal["bindings"]["sidebar.query"] = binding("string", "", "Search text")
+        proposal["bindings"]["sidebar.open"] = binding("boolean", True, "Sidebar state")
+        design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn("UI-example-search", existence_suite(design, "example-home"))
+
     def test_presentation_loader_has_no_report_policy(self):
         save_json(self.arc / "requirements.json", self.raw)
         save_json(self.arc / "visual_analysis.json", {})

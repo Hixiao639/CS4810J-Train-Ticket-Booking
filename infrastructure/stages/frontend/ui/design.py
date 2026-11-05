@@ -79,6 +79,31 @@ class UIResponseError(ValueError):
             "repair": "Write the missing variable and element records in the FINAL JSON, not just in reasoning. Return bindings and elements FIRST, then pages, requirement_ui and step_ui as five sibling root keys. A new page needs its root and controls, their variable definitions and actual scenario associations. Do not repeat the rejected pages-only answer or merely add empty maps for a new page."}
 
 
+class UndefinedBindingError(ValueError):
+    """Element data and visibility rules must name defined variables; tests read their values."""
+    def __init__(self, undefined, bindings):
+        super().__init__(f"Elements reference undefined bindings: {undefined}")
+        self.feedback = {"undefined_references": undefined, "defined_bindings": sorted(bindings),
+            "repair": "Every element data entry and prop.visible.var must be an exact key of bindings, "
+                "either already defined or defined in this response. Add the missing binding records "
+                "or use an existing name. A dotted name such as a.b is one whole variable name, not a "
+                "path into an object binding a."}
+
+
+def undefined_bindings(design: dict) -> dict:
+    """Map element IDs to the variable names they use that have no binding record."""
+    undefined = {}
+    for uid, node in design["elements"].items():
+        names = list(node.get("data", []))
+        rule = node.get("prop", {}).get("visible")
+        if isinstance(rule, dict):
+            names.append(rule.get("var"))
+        missing = [name for name in names if name not in design["bindings"]]
+        if missing:
+            undefined[uid] = missing
+    return undefined
+
+
 def empty_design() -> dict:
     """Keep UI/data and requirement associations in five independent registries."""
     return {"pages": {}, "elements": {}, "bindings": {}, "requirements": {}, "steps": {}}
@@ -147,4 +172,7 @@ def apply_proposal(design, proposal, rid, tree):
     updated["requirements"][rid] = proposal["requirement_ui"]
     updated["steps"].update(deepcopy(proposal["step_ui"]))
     normalize_design(updated, tree)
+    undefined = undefined_bindings(updated)
+    if undefined:
+        raise UndefinedBindingError(undefined, updated["bindings"])
     return updated
