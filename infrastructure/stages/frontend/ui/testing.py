@@ -161,6 +161,7 @@ def require_red(result: dict) -> None:
 
 def parse_playwright_result(result: dict, include_files: bool = False) -> dict:
     """Parse the Playwright JSON reporter into counts, failures, runtime errors, and optional per-file totals."""
+    stderr = result.pop("stderr", "")
     try:
         report = json.loads(result.pop("stdout"))
     except (ValueError, KeyError) as error:
@@ -190,6 +191,10 @@ def parse_playwright_result(result: dict, include_files: bool = False) -> dict:
         "errors": report.get("errors", []), "failures": failures})
     if include_files:
         result["files"] = files
+    # Playwright reports webServer startup failures without their cause; the
+    # server's own crash output only reaches stderr as [WebServer] lines.
+    if result["errors"] and stderr.strip():
+        result["stderr"] = re.sub(r"\x1b\[[0-9;]*m", "", stderr)[-8000:]
     result["output"] = json.dumps({key: value for key, value in result.items() if key != "output"}, ensure_ascii=False, indent=2)[-24000:]
     return result
 
@@ -233,6 +238,7 @@ class FrontendChecks:
         try:
             result = self.execute(["node_modules/typescript/bin/tsc", "--noEmit", "-p", str(path)])
             result.pop("stdout", None)
+            result.pop("stderr", None)
             return result
         finally:
             path.unlink(missing_ok=True)

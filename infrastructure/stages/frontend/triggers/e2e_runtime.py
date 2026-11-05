@@ -6,6 +6,7 @@ their data. Business handlers and scenario assertions are generated separately."
 
 import json
 
+from infrastructure.stages.frontend.ui.runtime import WEB_SERVER_REPORTER, WEB_SERVER_REPORTER_SOURCE
 from infrastructure.utils.files import save_text
 
 CONFIG = "frontend/playwright.e2e.config.ts"
@@ -21,7 +22,7 @@ if (!frontendPort || !backendPort || !database) throw new Error("Use npm run tes
 export default defineConfig({
   testDir: "./tests/e2e", outputDir: "./test-results/e2e", workers: 1,
   fullyParallel: false, retries: 0, forbidOnly: true,
-  timeout: 30000, expect: { timeout: 5000 }, reporter: "json",
+  timeout: 30000, expect: { timeout: 5000 }, reporter: [["json"], ["./scripts/web-server-log-reporter.mjs"]],
   use: { baseURL: `http://127.0.0.1:${frontendPort}`, browserName: "chromium", headless: true,
     trace: "retain-on-failure", screenshot: "only-on-failure" },
   webServer: [
@@ -117,7 +118,7 @@ def prepare_e2e(output, backend):
     """Write E2E configuration, real-server launchers, isolated database fixtures, and the npm test command."""
     sources = {CONFIG: CONFIG_SOURCE, RUNNER: RUNNER_SOURCE,
         VITE_CONFIG: 'import { defineConfig, mergeConfig } from "vite";\nimport base from "./vite.config";\nexport default mergeConfig(base, defineConfig({ server: { proxy: { "/api": process.env.ARC_BACKEND_URL! } } }));\n',
-        FIXTURE: FIXTURE_SOURCE}
+        FIXTURE: FIXTURE_SOURCE, WEB_SERVER_REPORTER: WEB_SERVER_REPORTER_SOURCE}
     for relative, source in sources.items():
         save_text(output / relative, source)
     path = output / "package.json"

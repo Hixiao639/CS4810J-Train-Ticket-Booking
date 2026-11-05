@@ -13,6 +13,14 @@ from infrastructure.utils.files import save_text
 
 PLAYWRIGHT_VERSION = "1.64.1"
 
+WEB_SERVER_REPORTER = "frontend/scripts/web-server-log-reporter.mjs"
+WEB_SERVER_REPORTER_SOURCE = '''// Compiler-owned. The JSON reporter drops [WebServer] output; forward it to stderr.
+export default class WebServerLogReporter {
+  onStdErr(chunk, test) { if (!test) process.stderr.write(chunk); }
+  printsToStdio() { return false; }
+}
+'''
+
 UI_RUNTIME = '''// Compiler-owned UI types shared by presentation and interaction stages.
 export interface UiPageProps { data: Readonly<Record<string, unknown>> }
 
@@ -83,7 +91,7 @@ export default defineConfig({
   forbidOnly: true,
   timeout: 20000,
   expect: { timeout: 4000 },
-  reporter: "json",
+  reporter: [["json"], ["./scripts/web-server-log-reporter.mjs"]],
   use: { baseURL, browserName: "chromium", headless: true,
     trace: "retain-on-failure", screenshot: "only-on-failure" },
   webServer: {
@@ -136,6 +144,7 @@ def prepare_frontend(output: Path) -> None:
     package.setdefault("scripts", {})["test:ui"] = "playwright test --config frontend/playwright.ui.config.ts"
     save_text(path, json.dumps(package, indent=2) + "\n")
     save_text(output / "frontend/playwright.ui.config.ts", PLAYWRIGHT_CONFIG)
+    save_text(output / WEB_SERVER_REPORTER, WEB_SERVER_REPORTER_SOURCE)
     save_text(output / "frontend/src/ui-runtime.ts", UI_RUNTIME)
 
 

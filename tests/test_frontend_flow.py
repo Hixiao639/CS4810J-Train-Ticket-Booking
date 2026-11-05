@@ -470,6 +470,19 @@ class FrontendFlow(unittest.TestCase):
         design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
         self.assertIn("UI-example-search", existence_suite(design, "example-home"))
 
+    def test_playwright_global_errors_keep_web_server_stderr(self):
+        from infrastructure.stages.frontend.ui.testing import parse_playwright_result
+        report = {"suites": [], "stats": {"expected": 0, "unexpected": 0},
+            "errors": [{"message": "Error: Process from config.webServer was not able to start. Exit code: 1"}]}
+        crash = "[WebServer] Error: Cannot find module '../db/client.js'\n"
+        result = parse_playwright_result({"returncode": 1, "stdout": json.dumps(report),
+            "stderr": crash, "output": json.dumps(report) + crash}, include_files=True)
+        self.assertEqual(result["stderr"], crash)
+        self.assertIn("Cannot find module", result["output"])
+        passed = parse_playwright_result({"returncode": 0, "stdout": json.dumps({"suites": [], "stats": {"expected": 1}}),
+            "stderr": "noise", "output": ""})
+        self.assertNotIn("stderr", passed)
+
     def test_presentation_loader_has_no_report_policy(self):
         save_json(self.arc / "requirements.json", self.raw)
         save_json(self.arc / "visual_analysis.json", {})
