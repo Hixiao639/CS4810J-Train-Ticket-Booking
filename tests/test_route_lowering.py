@@ -39,3 +39,35 @@ fixture=true;assert.deepEqual(routeData("/items/example"),{});
             path=Path(d)/'routes.ts';path.write_text(source)
             result=subprocess.run([node,'--experimental-strip-types',str(path)],capture_output=True,text=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_async_control_values_update_without_rewriting_unchanged_input(self):
+        from infrastructure.stages.frontend.ui.runtime import UI_RUNTIME
+        node=shutil.which('node')
+        if not node:self.skipTest('Node required for runtime regression')
+        helper=UI_RUNTIME.split('export function syncControlValues')[1].split('export interface UiApiRequest')[0]
+        source="""import assert from "node:assert/strict";
+class HTMLInputElement {
+  constructor(id,type,value="",checked=false){this.id=id;this.type=type;this._value=value;this.checked=checked;this.writes=0;}
+  getAttribute(){return this.id;}
+  get value(){return this._value;}
+  set value(value){this._value=value;this.writes++;}
+}
+class HTMLTextAreaElement extends HTMLInputElement {}
+class HTMLSelectElement extends HTMLInputElement {}
+"""+'function syncControlValues'+helper+"""
+const name=new HTMLInputElement("name","text","old");
+const description=new HTMLTextAreaElement("description","textarea","old body");
+const checkbox=new HTMLInputElement("check","checkbox","",false);
+const file=new HTMLInputElement("file","file","");
+const root={querySelectorAll:()=>[name,description,checkbox,file]};
+const bindings={name:["name"],description:["body"],check:["enabled"],file:["upload"]};
+const values={name:"loaded",body:"loaded body",enabled:true,upload:"never assign"};
+syncControlValues(root,bindings,values);
+assert.equal(name.value,"loaded");assert.equal(description.value,"loaded body");assert.equal(checkbox.checked,true);assert.equal(file.value,"");
+syncControlValues(root,bindings,values);assert.equal(name.writes,1);
+syncControlValues(root,bindings,{...values,name:""});assert.equal(name.value,"");
+"""
+        with TemporaryDirectory() as d:
+            path=Path(d)/'controls.ts';path.write_text(source)
+            result=subprocess.run([node,'--experimental-strip-types',str(path)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
