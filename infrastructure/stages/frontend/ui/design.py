@@ -119,6 +119,16 @@ class RouteBindingError(ValueError):
                 "variable leaves this page with its default sample."}
 
 
+class DisplayTestError(ValueError):
+    """Step 10 freezes display tests rendered from the design; reject designs it cannot render."""
+    def __init__(self, issues):
+        super().__init__(f"Display tests cannot be generated for pages: {issues}")
+        self.feedback = {"unrenderable_pages": issues,
+            "repair": "An item element repeats over at most one array variable on its own data, and "
+                "an item may not sit inside another repeating item. Flatten nested lists into one "
+                "array of item records, or show the inner list on its own page or in a non-item element."}
+
+
 def binding_key(name: str) -> str:
     """Route parameters and variables match on letters and digits only; the runtime uses the same rule."""
     return re.sub(r"[^a-zA-Z0-9]", "", name).lower()
@@ -225,4 +235,13 @@ def apply_proposal(design, proposal, rid, tree):
     issues = route_binding_issues(updated)
     if issues:
         raise RouteBindingError(issues)
+    from infrastructure.stages.frontend.ui.testing import existence_suite  # testing imports this module
+    unrenderable = {}
+    for pid in updated["pages"]:
+        try:
+            existence_suite(updated, pid)
+        except ValueError as error:
+            unrenderable[pid] = str(error)
+    if unrenderable:
+        raise DisplayTestError(unrenderable)
     return updated

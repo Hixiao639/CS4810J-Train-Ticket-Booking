@@ -484,6 +484,21 @@ class FrontendFlow(unittest.TestCase):
         design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
         self.assertEqual(design["pages"]["example-home"]["route"], "/users/{sessionUsername}")
 
+    def test_design_that_step_10_cannot_render_is_returned_for_repair(self):
+        from infrastructure.stages.frontend.ui.design import DisplayTestError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        proposal = deepcopy(EXAMPLE)
+        proposal["bindings"]["shelves"] = binding("array", [{"name": "S"}], "Shelves")
+        proposal["bindings"]["shelf.books"] = binding("array", [{"name": "B"}], "Books on a shelf")
+        proposal["elements"]["UI-example-shelf"] = node("item", "UI-example-home", ["shelves"], ["user_read"])
+        proposal["elements"]["UI-example-book"] = node("item", "UI-example-shelf", ["shelf.books"], ["user_read"])
+        proposal["elements"]["UI-example-book-name"] = node("text", "UI-example-book", [], ["user_read"], text="{name}")
+        with self.assertRaises(DisplayTestError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn("Nested repeating items", caught.exception.feedback["unrenderable_pages"]["example-home"])
+        proposal["elements"]["UI-example-book"]["type"] = "container"
+        apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+
     def test_playwright_global_errors_keep_web_server_stderr(self):
         from infrastructure.stages.frontend.ui.testing import parse_playwright_result
         report = {"suites": [], "stats": {"expected": 0, "unexpected": 0},
