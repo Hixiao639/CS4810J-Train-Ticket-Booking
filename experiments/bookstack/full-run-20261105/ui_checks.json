@@ -1,0 +1,236 @@
+{
+  "status": "GREEN",
+  "pages": {
+    "book-workspace-home": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-1.1",
+        "REQ-2.1"
+      ],
+      "test_path": "frontend/tests/ui/book-workspace-home.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/book-workspace-home.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 2.3487753749977855,
+        "test_seconds": 1.8758899999999998,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "books-list": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-2.1",
+        "REQ-2.2",
+        "REQ-2.3",
+        "REQ-2.5"
+      ],
+      "test_path": "frontend/tests/ui/books-list.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/books-list.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 3.2494956250011455,
+        "test_seconds": 2.7743939999999996,
+        "passed": 5,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "book-detail": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-2.2",
+        "REQ-2.3",
+        "REQ-2.4",
+        "REQ-2.5",
+        "REQ-3.1",
+        "REQ-3.2"
+      ],
+      "test_path": "frontend/tests/ui/book-detail.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/book-detail.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 4.238659041999199,
+        "test_seconds": 3.766037,
+        "passed": 7,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "book-create": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-2.3"
+      ],
+      "test_path": "frontend/tests/ui/book-create.spec.ts",
+      "turns": 1,
+      "implementation_path": "frontend/src/book-create.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 4.615916374998051,
+        "test_seconds": 4.139385,
+        "passed": 10,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "book-edit": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-2.3",
+        "REQ-2.4"
+      ],
+      "test_path": "frontend/tests/ui/book-edit.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/BookEditPage.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 6.004593083001964,
+        "test_seconds": 5.517925999999999,
+        "passed": 13,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "book-delete-confirmation": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-2.5"
+      ],
+      "test_path": "frontend/tests/ui/book-delete-confirmation.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/book-delete-confirmation.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 6.043925624999247,
+        "test_seconds": 5.569623,
+        "passed": 16,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "page-create": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-3.1"
+      ],
+      "test_path": "frontend/tests/ui/page-create.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/page-create.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 6.487805749999097,
+        "test_seconds": 6.009759,
+        "passed": 18,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "page-detail": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-3.2"
+      ],
+      "test_path": "frontend/tests/ui/page-detail.spec.ts",
+      "turns": 3,
+      "implementation_path": "frontend/src/page-detail.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 7.6022138750013255,
+        "test_seconds": 7.098286,
+        "passed": 21,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "page-edit": {
+      "status": "GREEN",
+      "requirements": [
+        "REQ-3.2"
+      ],
+      "test_path": "frontend/tests/ui/page-edit.spec.ts",
+      "turns": 2,
+      "implementation_path": "frontend/src/page-edit.tsx",
+      "checks": {
+        "returncode": 0,
+        "elapsed_seconds": 7.749871916999837,
+        "test_seconds": 7.292047,
+        "passed": 23,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    }
+  },
+  "summary": {
+    "pages": 9,
+    "tests": 23,
+    "failed": 0
+  },
+  "failures": [],
+  "verification": {
+    "typecheck": {
+      "status": "GREEN",
+      "result": {
+        "returncode": 0,
+        "elapsed_seconds": 1.2023327919996518,
+        "output": ""
+      }
+    },
+    "tests": {
+      "status": "GREEN",
+      "result": {
+        "returncode": 0,
+        "elapsed_seconds": 7.446499958001368,
+        "output": "{\n  \"returncode\": 0,\n  \"elapsed_seconds\": 7.446499958001368,\n  \"test_seconds\": 7.001201,\n  \"passed\": 23,\n  \"failed\": 0,\n  \"skipped\": 0,\n  \"flaky\": 0,\n  \"errors\": [],\n  \"failures\": []\n}",
+        "test_seconds": 7.001201,
+        "passed": 23,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "errors": [],
+        "failures": []
+      }
+    },
+    "build": {
+      "status": "GREEN",
+      "result": {
+        "returncode": 0,
+        "stdout": "\n> build\n> npm run build -w @arc/frontend && npm run build -w @arc/backend\n\n\n> build\n> tsc --noEmit -p tsconfig.json && vite build\n\nvite v7.1.4 building for production...\ntransforming...\n✓ 37 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.40 kB │ gzip:  0.27 kB\ndist/assets/index-Bxey8UuS.css   36.59 kB │ gzip:  7.27 kB\ndist/assets/index-BV5pIwCQ.js   201.72 kB │ gzip: 55.45 kB\n✓ built in 530ms\n\n> build\n> tsc -p tsconfig.json && node scripts/copy-db.mjs\n\n",
+        "stderr": "",
+        "elapsed_seconds": 3.9014882919982483,
+        "output": "\n> build\n> npm run build -w @arc/frontend && npm run build -w @arc/backend\n\n\n> build\n> tsc --noEmit -p tsconfig.json && vite build\n\nvite v7.1.4 building for production...\ntransforming...\n✓ 37 modules transformed.\nrendering chunks...\ncomputing gzip size...\ndist/index.html                   0.40 kB │ gzip:  0.27 kB\ndist/assets/index-Bxey8UuS.css   36.59 kB │ gzip:  7.27 kB\ndist/assets/index-BV5pIwCQ.js   201.72 kB │ gzip: 55.45 kB\n✓ built in 530ms\n\n> build\n> tsc -p tsconfig.json && node scripts/copy-db.mjs\n\n"
+      }
+    }
+  }
+}

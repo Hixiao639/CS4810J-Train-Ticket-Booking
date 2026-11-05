@@ -1,0 +1,305 @@
+{
+  "status": "GREEN",
+  "requirements": {
+    "REQ-1.1": {
+      "status": "GREEN",
+      "apis": [
+        "API-list-books"
+      ]
+    },
+    "REQ-1": {
+      "status": "NO_DIRECT_APIS",
+      "apis": []
+    },
+    "REQ-2.1": {
+      "status": "GREEN",
+      "apis": [
+        "API-list-books"
+      ]
+    },
+    "REQ-2.2": {
+      "status": "GREEN",
+      "apis": [
+        "API-get-book-detail"
+      ]
+    },
+    "REQ-2.3": {
+      "status": "GREEN",
+      "apis": [
+        "API-list-books",
+        "API-create-book",
+        "API-get-book-detail",
+        "API-get-book-edit-metadata"
+      ]
+    },
+    "REQ-2.4": {
+      "status": "GREEN",
+      "apis": [
+        "API-update-book-metadata",
+        "API-get-book-edit-metadata"
+      ]
+    },
+    "REQ-2.5": {
+      "status": "GREEN",
+      "apis": [
+        "API-delete-book"
+      ]
+    },
+    "REQ-2": {
+      "status": "NO_DIRECT_APIS",
+      "apis": []
+    },
+    "REQ-3.1": {
+      "status": "GREEN",
+      "apis": [
+        "API-create-page"
+      ]
+    },
+    "REQ-3.2": {
+      "status": "GREEN",
+      "apis": [
+        "API-get-page"
+      ]
+    },
+    "REQ-3": {
+      "status": "NO_DIRECT_APIS",
+      "apis": []
+    },
+    "ROOT": {
+      "status": "NO_DIRECT_APIS",
+      "apis": []
+    }
+  },
+  "tests": {
+    "REQ-1.1": {
+      "API-list-books": "backend/tests/list-books.test.ts"
+    },
+    "REQ-2.1": {
+      "API-list-books": "backend/tests/list-books.test.ts"
+    },
+    "REQ-2.3": {
+      "API-list-books": "backend/tests/list-books.test.ts",
+      "API-get-book-detail": "backend/tests/get-book-detail.test.ts",
+      "API-create-book": "backend/tests/create-book.test.ts",
+      "API-get-book-edit-metadata": "backend/tests/get-book-edit-metadata.test.ts"
+    },
+    "REQ-2.2": {
+      "API-get-book-detail": "backend/tests/get-book-detail.test.ts"
+    },
+    "REQ-2.4": {
+      "API-get-book-edit-metadata": "backend/tests/get-book-edit-metadata.test.ts",
+      "API-update-book-metadata": "backend/tests/update-book-metadata.test.ts"
+    },
+    "REQ-2.5": {
+      "API-delete-book": "backend/tests/delete-book.api.test.ts"
+    },
+    "REQ-3.1": {
+      "API-create-page": "backend/tests/create-page.test.ts"
+    },
+    "REQ-3.2": {
+      "API-get-page": "backend/tests/API-get-page.test.ts"
+    }
+  },
+  "red": {
+    "API-list-books": {
+      "tests": 3,
+      "pass": 0,
+      "fail": 3
+    },
+    "API-get-book-detail": {
+      "tests": 4,
+      "pass": 0,
+      "fail": 4
+    },
+    "API-create-book": {
+      "tests": 4,
+      "pass": 0,
+      "fail": 4
+    },
+    "API-get-book-edit-metadata": {
+      "tests": 3,
+      "pass": 0,
+      "fail": 3
+    },
+    "API-update-book-metadata": {
+      "tests": 4,
+      "pass": 0,
+      "fail": 4
+    },
+    "API-delete-book": {
+      "tests": 2,
+      "pass": 0,
+      "fail": 2
+    },
+    "API-create-page": {
+      "tests": 3,
+      "pass": 0,
+      "fail": 3
+    },
+    "API-get-page": {
+      "tests": 4,
+      "pass": 0,
+      "fail": 4
+    }
+  },
+  "green": {
+    "API-list-books": {
+      "tests": 3,
+      "pass": 3,
+      "fail": 0
+    },
+    "API-get-book-detail": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0
+    },
+    "API-create-book": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0
+    },
+    "API-get-book-edit-metadata": {
+      "tests": 14,
+      "pass": 14,
+      "fail": 0
+    },
+    "API-update-book-metadata": {
+      "tests": 18,
+      "pass": 18,
+      "fail": 0
+    },
+    "API-delete-book": {
+      "tests": 20,
+      "pass": 20,
+      "fail": 0
+    },
+    "API-create-page": {
+      "tests": 23,
+      "pass": 23,
+      "fail": 0
+    },
+    "API-get-page": {
+      "tests": 27,
+      "pass": 27,
+      "fail": 0
+    }
+  },
+  "agents": {
+    "tests:API-list-books": {
+      "turns": 1
+    },
+    "implementation:API-list-books": {
+      "turns": 1
+    },
+    "tests:API-get-book-detail": {
+      "turns": 1
+    },
+    "implementation:API-get-book-detail": {
+      "turns": 1
+    },
+    "tests:API-create-book": {
+      "turns": 1
+    },
+    "implementation:API-create-book": {
+      "turns": 1
+    },
+    "tests:API-get-book-edit-metadata": {
+      "turns": 1
+    },
+    "implementation:API-get-book-edit-metadata": {
+      "turns": 1
+    },
+    "tests:API-update-book-metadata": {
+      "turns": 1
+    },
+    "implementation:API-update-book-metadata": {
+      "turns": 2
+    },
+    "tests:API-delete-book": {
+      "turns": 1
+    },
+    "implementation:API-delete-book": {
+      "turns": 1
+    },
+    "tests:API-create-page": {
+      "turns": 1
+    },
+    "implementation:API-create-page": {
+      "turns": 1
+    },
+    "tests:API-get-page": {
+      "turns": 1
+    },
+    "implementation:API-get-page": {
+      "turns": 1
+    }
+  },
+  "apis": {
+    "API-list-books": {
+      "status": "GREEN",
+      "api": "API-list-books"
+    },
+    "API-get-book-detail": {
+      "status": "GREEN",
+      "api": "API-get-book-detail"
+    },
+    "API-create-book": {
+      "status": "GREEN",
+      "api": "API-create-book"
+    },
+    "API-get-book-edit-metadata": {
+      "status": "GREEN",
+      "api": "API-get-book-edit-metadata"
+    },
+    "API-update-book-metadata": {
+      "status": "GREEN",
+      "api": "API-update-book-metadata"
+    },
+    "API-delete-book": {
+      "status": "GREEN",
+      "api": "API-delete-book"
+    },
+    "API-create-page": {
+      "status": "GREEN",
+      "api": "API-create-page"
+    },
+    "API-get-page": {
+      "status": "GREEN",
+      "api": "API-get-page"
+    }
+  },
+  "summary": {
+    "tests": 27,
+    "pass": 27,
+    "fail": 0
+  },
+  "failures": [],
+  "verification": {
+    "typecheck": {
+      "status": "GREEN",
+      "result": {
+        "returncode": 0,
+        "output": ""
+      }
+    },
+    "tests": {
+      "status": "GREEN",
+      "result": {
+        "returncode": 0,
+        "output": "TAP version 13\n# Subtest: returns the saved published page for reading and editor prefill without modifying records\nok 1 - returns the saved published page for reading and editor prefill without modifying records\n  ---\n  duration_ms: 6.666\n  type: 'test'\n  ...\n# Subtest: returns 404 when the requested book title does not exist and leaves records untouched\nok 2 - returns 404 when the requested book title does not exist and leaves records untouched\n  ---\n  duration_ms: 0.939958\n  type: 'test'\n  ...\n# Subtest: returns 404 when the page is missing or not under the requested book and leaves records untouched\nok 3 - returns 404 when the page is missing or not under the requested book and leaves records untouched\n  ---\n  duration_ms: 0.863667\n  type: 'test'\n  ...\n# Subtest: returns 404 for an unpublished page under the matching book and leaves records untouched\nok 4 - returns 404 for an unpublished page under the matching book and leaves records untouched\n  ---\n  duration_ms: 0.845833\n  type: 'test'\n  ...\n# Subtest: creates exactly one persisted book and returns its metadata\nok 5 - creates exactly one persisted book and returns its metadata\n  ---\n  duration_ms: 10.183416\n  type: 'test'\n  ...\n# Subtest: persists null optional metadata when omitted\nok 6 - persists null optional metadata when omitted\n  ---\n  duration_ms: 1.244834\n  type: 'test'\n  ...\n# Subtest: rejects a duplicate title with 409 and does not create or modify a book\nok 7 - rejects a duplicate title with 409 and does not create or modify a book\n  ---\n  duration_ms: 0.716041\n  type: 'test'\n  ...\n# Subtest: persists empty description and empty tag array without coercion\nok 8 - persists empty description and empty tag array without coercion\n  ---\n  duration_ms: 0.779334\n  type: 'test'\n  ...\n# Subtest: createPage publishes a page for an existing book and returns the persisted page\nok 9 - createPage publishes a page for an existing book and returns the persisted page\n  ---\n  duration_ms: 10.356375\n  type: 'test'\n  ...\n# Subtest: createPage returns 404 and creates no page when the book title does not exist\nok 10 - createPage returns 404 and creates no page when the book title does not exist\n  ---\n  duration_ms: 0.6115\n  type: 'test'\n  ...\n# Subtest: createPage returns 409 and leaves existing pages unchanged when the page title is already used\nok 11 - createPage returns 409 and leaves existing pages unchanged when the page title is already used\n  ---\n  duration_ms: 0.671333\n  type: 'test'\n  ...\n# Subtest: deleteBookByTitle removes only the exact matching book and returns its identity\nok 12 - deleteBookByTitle removes only the exact matching book and returns its identity\n  ---\n  duration_ms: 6.476208\n  type: 'test'\n  ...\n# Subtest: deleteBookByTitle returns 404 and leaves all books untouched when the exact title is absent\nok 13 - deleteBookByTitle returns 404 and leaves all books untouched when the exact title is absent\n  ---\n  duration_ms: 0.848625\n  type: 'test'\n  ...\n# Subtest: returns the saved title heading and description for an existing book without changing records\nok 14 - returns the saved title heading and description for an existing book without changing records\n  ---\n  duration_ms: 7.070166\n  type: 'test'\n  ...\n# Subtest: returns a null description when the saved description is null\nok 15 - returns a null description when the saved description is null\n  ---\n  duration_ms: 0.577459\n  type: 'test'\n  ...\n# Subtest: returns only the requested book when multiple books exist\nok 16 - returns only the requested book when multiple books exist\n  ---\n  duration_ms: 0.5825\n  type: 'test'\n  ...\n# Subtest: returns 404 for an unknown book title without inserting or altering records\nok 17 - returns 404 for an unknown book title without inserting or altering records\n  ---\n  duration_ms: 0.703541\n  type: 'test'\n  ...\n# Subtest: returns persisted edit metadata for the exact title without modifying records\nok 18 - returns persisted edit metadata for the exact title without modifying records\n  ---\n  duration_ms: 6.712459\n  type: 'test'\n  ...\n# Subtest: returns null description and tags when those persisted values are null\nok 19 - returns null description and tags when those persisted values are null\n  ---\n  duration_ms: 0.610791\n  type: 'test'\n  ...\n# Subtest: returns 404 when no book has the requested exact title\nok 20 - returns 404 when no book has the requested exact title\n  ---\n  duration_ms: 0.956667\n  type: 'test'\n  ...\n# Subtest: returns an empty books array when no books exist\nok 21 - returns an empty books array when no books exist\n  ---\n  duration_ms: 5.742791\n  type: 'test'\n  ...\n# Subtest: returns identifiers and titles for all persisted books\nok 22 - returns identifiers and titles for all persisted books\n  ---\n  duration_ms: 1.820167\n  type: 'test'\n  ...\n# Subtest: lists books without modifying persisted records\nok 23 - lists books without modifying persisted records\n  ---\n  duration_ms: 12.762916\n  type: 'test'\n  ...\n# Subtest: updates title, description and tags on the same book row\nok 24 - updates title, description and tags on the same book row\n  ---\n  duration_ms: 6.716417\n  type: 'test'\n  ...\n# Subtest: allows retaining the current title while clearing description and tags\nok 25 - allows retaining the current title while clearing description and tags\n  ---\n  duration_ms: 0.823542\n  type: 'test'\n  ...\n# Subtest: returns 404 and does not create or modify rows when the id is missing\nok 26 - returns 404 and does not create or modify rows when the id is missing\n  ---\n  duration_ms: 0.592292\n  type: 'test'\n  ...\n# Subtest: returns 409 and leaves both books unchanged when the replacement title is taken\nok 27 - returns 409 and leaves both books unchanged when the replacement title is taken\n  ---\n  duration_ms: 0.810208\n  type: 'test'\n  ...\n1..27\n# tests 27\n# suites 0\n# pass 27\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 318.368458\n",
+        "tests": 27,
+        "pass": 27,
+        "fail": 0,
+        "skipped": 0,
+        "todo": 0
+      }
+    },
+    "build": {
+      "status": "GREEN",
+      "result": {
+        "returncode": 0,
+        "output": "\n> build\n> tsc -p tsconfig.json && node scripts/copy-db.mjs\n\n"
+      }
+    }
+  }
+}
