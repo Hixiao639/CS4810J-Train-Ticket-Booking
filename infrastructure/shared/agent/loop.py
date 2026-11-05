@@ -1,11 +1,49 @@
 """Bounded JSON edit -> fixed acceptance check -> repair loop."""
 
+import json
 import re
 
 from infrastructure.shared.models.budget import BudgetExceeded
+from infrastructure.shared.models.text import TruncatedOutput
 from infrastructure.shared.agent.files import FileWorkspace
 from infrastructure.shared.agent.protocol import FILE_EDIT_RULES
 from infrastructure.shared.agent.proposals import RESPONSE_ERRORS, response_feedback
+
+
+def complete_edits(content: str) -> list[dict]:
+    """Return the edits whose JSON objects closed before a truncated response ended."""
+    opening = re.match(r'\s*\{\s*"edits"\s*:\s*\[', content)
+    if not opening:
+        return []
+    decoder, position, edits = json.JSONDecoder(), opening.end(), []
+    while True:
+        while position < len(content) and content[position] in " \t\r\n,":
+            position += 1
+        try:
+            edit, position = decoder.raw_decode(content, position)
+        except json.JSONDecodeError:
+            return edits
+        if not (isinstance(edit, dict) and isinstance(edit.get("path"), str) and isinstance(edit.get("content"), str)):
+            return edits
+        edits.append({"path": edit["path"], "content": edit["content"]})
+
+
+def salvage_truncated(error: TruncatedOutput, files: FileWorkspace) -> dict:
+    """Keep complete whole-file edits so the next round only writes what was cut off."""
+    feedback = {"error": str(error), "error_type": type(error).__name__}
+    edits = complete_edits(error.content)
+    try:
+        if edits:
+            files.apply({"edits": edits})
+    except ValueError as rejected:
+        edits = []
+        feedback["salvage_rejected"] = str(rejected)
+    feedback["applied_from_truncated_response"] = [edit["path"] for edit in edits]
+    feedback["repair"] = ("Files listed in applied_from_truncated_response were complete and are now saved; "
+        "files shows their new content, so do not resend them. Return only the remaining edits, "
+        "the most important file first. Keep each file concise; if several large files remain, "
+        "return one or two per response and continue in the next round.")
+    return feedback
 
 
 class AgentExhausted(ValueError):
@@ -48,6 +86,7 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
             message = str(error)
             console.show(f"{label} | Repair feedback", message)
             rejected = (getattr(error, "feedback", {"error": message}) if applied
+                else salvage_truncated(error, files) if isinstance(error, TruncatedOutput)
                 else response_feedback(error, response))
             feedback = [feedback_filter(rejected) if feedback_filter else rejected]
             failures = getattr(error, "feedback", {}).get("checks", {}).get("failures", [])

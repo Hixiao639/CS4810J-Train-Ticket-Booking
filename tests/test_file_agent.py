@@ -116,6 +116,38 @@ class FileAgentTests(unittest.TestCase):
             self.assertEqual(request["files"][relative]["content"], "original")
         self.assertEqual(read_source(self.root / relative), "fixed")
 
+    def test_truncated_response_keeps_only_closed_edits_and_asks_for_the_rest(self):
+        from infrastructure.shared.models.text import TruncatedOutput
+        first, second, frozen = "src/a.ts", "src/b.ts", "src/frozen.ts"
+        for path in (first, second, frozen):
+            save_text(self.root / path, "original")
+        partial = '{"edits":[{"path":"src/a.ts","content":"A done\\n"} , {"path":"src/b.ts","content":"B par'
+        cases = {"salvaged": (partial, {first: "A done\n", second: "original"}, [first]),
+            "frozen": (partial.replace("src/a.ts", frozen), {first: "original", frozen: "original"}, [])}
+        for name, (content, expected, applied) in cases.items():
+            with self.subTest(name):
+                for path in (first, second, frozen):
+                    save_text(self.root / path, "original")
+                workspace = FileWorkspace(self.root, {first, second}, [frozen])
+                model = Mock()
+                model.generate_json.side_effect = [TruncatedOutput(content, "truncated"),
+                    {"edits": [{"path": second, "content": "B done"}]}]
+                gate = Mock(return_value={"green": True})
+                result = run_file_agent(model, "Implement", {}, workspace, gate, 2, Mock(), "Example")
+                self.assertEqual(result["turns"], 2)
+                retry = model.generate_json.call_args_list[1].args[1]
+                self.assertEqual(retry["feedback"][0]["applied_from_truncated_response"], applied)
+                for path, text in expected.items():
+                    self.assertEqual(retry["files"][path]["content"], text)
+                self.assertEqual(read_source(self.root / second), "B done")
+
+    def test_complete_edits_reads_only_an_edits_array_prefix(self):
+        from infrastructure.shared.agent.loop import complete_edits
+        self.assertEqual(complete_edits('{"edits":[{"path":"a","content":"x"}]}'), [{"path": "a", "content": "x"}])
+        self.assertEqual(complete_edits('{"edits":[{"path":"a","content":"x"},{"path":"b"},{"path":"c","content":"y"}'),
+            [{"path": "a", "content": "x"}])
+        self.assertEqual(complete_edits('{"other":[{"path":"a","content":"x"}]'), [])
+        self.assertEqual(complete_edits('{"edits":[{"path":"a","content":"x'), [])
     def test_fixed_paths_and_runtime_registration_need_no_index(self):
         initialize_project(self.root)
         api = {"API-EXAMPLE": {"signature": {"name": "example", "method": "GET", "path": "/api/example"}}}

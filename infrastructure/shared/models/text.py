@@ -12,6 +12,13 @@ from infrastructure.utils.presentation.model_io import http_client, invoke
 JSON_OUTPUT_RULE = "Return exactly one JSON object without Markdown."
 
 
+class TruncatedOutput(ValueError):
+    """finish_reason=length; content keeps the partial text so callers can recover complete records."""
+    def __init__(self, content: str, message: str):
+        super().__init__(message)
+        self.content = content
+
+
 def read_json_object(content: str) -> dict:
     """Read one JSON object, tolerating content appended after the answer."""
     text = content.strip()
@@ -112,7 +119,7 @@ class TextModel:
         except OpenAIError as error:
             raise RuntimeError(f"Text model request failed: {error}") from error
         if response.choices and response.choices[0].finish_reason == "length":
-            raise ValueError(
+            raise TruncatedOutput(response.choices[0].message.content or "",
                 f"Model output was truncated (finish_reason=length). The output budget is "
                 f"{self.max_output_tokens} tokens including reasoning; this is not an input-length error. "
                 "Return a complete JSON object with only necessary edits; omit unchanged files. "

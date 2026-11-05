@@ -1,0 +1,14 @@
+{
+  "call_id": "e1999e1cdb2a4481bd8df7fbdc3d82eb",
+  "response_characters": 27567,
+  "paths_in_response": [
+    "frontend/src/book.tsx",
+    "frontend/src/page_view.tsx",
+    "frontend/src/book_edit.tsx"
+  ],
+  "salvaged": {
+    "frontend/src/book.tsx": "b14d317e0129e6ec1f7afd3ecbfc1635ef1342962b79e05b89f1f9c9c1a74cb4",
+    "frontend/src/page_view.tsx": "ea20ec354636986cb4e71fbebe4a9bf97f2248603927dc033be8cc81cab050c4"
+  },
+  "matches_manual_recovery": true
+}
