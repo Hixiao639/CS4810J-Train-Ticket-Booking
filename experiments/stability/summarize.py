@@ -23,6 +23,10 @@ def repairs(log_path):
         match = HEADER.match(line)
         if not match:
             continue
+        if index + 1 < len(lines) and not lines[index + 1].startswith("{"):
+            found.append({"stage": match.group(1), "label": match.group(2), "error_type": "text",
+                "error": lines[index + 1][:240], "detail_keys": []})
+            continue
         body = []
         for following in lines[index + 1:]:
             body.append(following)
