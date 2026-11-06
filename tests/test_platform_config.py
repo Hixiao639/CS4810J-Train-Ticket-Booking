@@ -13,7 +13,7 @@ class PlatformConfig(unittest.TestCase):
                 with self.subTest(client=cls.__name__):
                     model = cls()
                     try:
-                        self.assertEqual(model.name, 'deepseek-v4-flash')
+                        self.assertEqual(model.name, 'deepseek-flash')
                         if cls is TextModel:
                             self.assertEqual(model.reasoning, 'low')
                             self.assertEqual(model.max_output_tokens, 8192)

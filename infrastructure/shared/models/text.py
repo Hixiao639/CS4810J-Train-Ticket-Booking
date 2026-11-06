@@ -63,7 +63,7 @@ class TextModel:
         IMPLEMENTATION_REASONING overrides MODEL_REASONING for them.
         """
         load_dotenv(Path(__file__).resolve().parents[3] / ".env", encoding="utf-8-sig")
-        self.name = os.getenv("MODEL") or "deepseek-v4-flash"
+        self.name = os.getenv("MODEL") or "deepseek-flash"
         api_key = os.getenv("OPENAI_API_KEY")
         if not self.name or not api_key:
             raise ValueError("Set MODEL and OPENAI_API_KEY in compiler/.env")

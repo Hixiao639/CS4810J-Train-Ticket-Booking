@@ -86,7 +86,7 @@ Open `http://localhost:3000` (or the port you selected).
 
 The earlier bounded local run remains `COMPLETED_WITH_FAILURES`: generated backend tests 46/46, UI tests 21/24, and generated E2E tests 3/5. E2E coverage is partial; these are not official Lite or original BookStack scores. See [the handoff](experiments/bookstack/2026-11-05-组长提交说明.md), [experiment setup](experiments/bookstack/2026-11-05-实验设计.md), and [final summary](experiments/bookstack/final-summary.json).
 
-Text requests default to `deepseek-v4-flash`, disabled thinking, and an 8192 output-token ceiling; image analysis retains its configurable reasoning setting. Model calls stop before the next request after 200 SDK calls or 2,000,000 reported tokens by default. Override `MODEL_MAX_CALLS` and `MODEL_MAX_TOTAL_TOKENS` only with an agreed budget. Resumed experiments must include prior usage through `MODEL_INITIAL_CALLS` and `MODEL_INITIAL_TOKENS`; thresholds are not currency estimates and the final response can cross the token threshold.
+Text requests default to `deepseek-flash`, low reasoning, and an 8192 output-token ceiling; image analysis retains its configurable reasoning setting. Model calls stop before the next request after 200 SDK calls or 2,000,000 reported tokens by default. Override `MODEL_MAX_CALLS` and `MODEL_MAX_TOTAL_TOKENS` only with an agreed budget. Resumed experiments must include prior usage through `MODEL_INITIAL_CALLS` and `MODEL_INITIAL_TOKENS`; thresholds are not currency estimates and the final response can cross the token threshold.
 
 Download official inputs without model calls:
 
