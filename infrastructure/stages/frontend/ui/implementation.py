@@ -28,7 +28,7 @@ strings; use installed React/ReactDOM without new dependencies. Reproduce visual
 references through real elements, not a screenshot background in place of controls.
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
-Respect prop.visible booleans or variable-equality rules and original visible text.
+Respect prop.visible booleans, equals and not_equals variable rules, and original visible text.
 A {name} in props is a template: inside an item element it is a field of the current
 array record (render one item per record); elsewhere it is the scalar variable in the
 element's data whose name ends with that segment. Render the value, not the braces.

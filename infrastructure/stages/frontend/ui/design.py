@@ -40,8 +40,10 @@ container, form, input, checkbox, select, button, text, heading, link, list, ite
 alert or table. mode is an array containing user_read and/or user_write, or [].
 data is an array of VARIABLE NAMES, not variable objects. prop contains static text,
 label, placeholder, input_type, options, style, href, alt or heading level. Optional
-prop.visible is a boolean or {var:VARIABLE_NAME, equals:VALUE}. Express business
-behavior through triggers later, not expression strings embedded in props.
+prop.visible is a boolean, {var:VARIABLE_NAME, equals:VALUE} or
+{var:VARIABLE_NAME, not_equals:VALUE}. An error or result shown only when its message
+is present uses not_equals with the empty value: {var:"form.error", not_equals:""}.
+Express business behavior through triggers later, not expression strings embedded in props.
 
 LISTS AND TEXT TEMPLATES
 To show each record of an array variable, put one element of type item under a list;
@@ -113,6 +115,36 @@ def undefined_bindings(design: dict) -> dict:
         if missing:
             undefined[uid] = missing
     return undefined
+
+
+EMPTY_VALUES = ("", None, [], {})
+
+
+class VisibilityRuleError(ValueError):
+    """Display tests evaluate prop.visible; reject rules they cannot read or that hide an element's own content."""
+    def __init__(self, issues):
+        super().__init__(f"Invalid visibility rules: {issues}")
+        self.feedback = {"visibility_rules": issues,
+            "repair": "prop.visible is true, false, {var, equals: VALUE} or {var, not_equals: VALUE}, with "
+                "exactly one of equals or not_equals. An element that displays a variable must not be shown "
+                "only when that variable is empty: an error alert for form.error uses "
+                "{var: \"form.error\", not_equals: \"\"}, so it is hidden by default and shown when a "
+                "message is set."}
+
+
+def visibility_issues(design: dict) -> dict:
+    """Map element IDs to malformed rules or rules that show the element only when its own data is empty."""
+    issues = {}
+    for uid, node in design["elements"].items():
+        rule = node.get("prop", {}).get("visible", True)
+        if isinstance(rule, bool):
+            continue
+        if not isinstance(rule, dict) or not isinstance(rule.get("var"), str) or \
+                len({"equals", "not_equals"} & set(rule)) != 1:
+            issues[uid] = {"rule": rule, "problem": "malformed"}
+        elif "equals" in rule and rule["var"] in node.get("data", []) and rule["equals"] in EMPTY_VALUES:
+            issues[uid] = {"rule": rule, "problem": f"shown only when its own data {rule['var']} is empty"}
+    return issues
 
 
 class RouteBindingError(ValueError):
@@ -205,14 +237,19 @@ def owners(design: dict, pid: str) -> list[str]:
 
 
 def visible(design: dict, uid: str, values: dict) -> bool:
-    """Evaluate the supported static/variable-equality visibility rule using the supplied display values."""
+    """Evaluate static, equals and not_equals visibility rules on the element and its ancestors."""
     visited = set()
     while uid is not None and uid not in visited and uid in design["elements"]:
         visited.add(uid)
         node = design["elements"][uid]
         rule = node.get("prop", {}).get("visible", True)
-        if rule is False or (isinstance(rule, dict) and values.get(rule.get("var")) != rule.get("equals")):
+        if rule is False:
             return False
+        if isinstance(rule, dict):
+            value = values.get(rule.get("var"))
+            if ("not_equals" in rule and value == rule["not_equals"]) or \
+                    ("not_equals" not in rule and value != rule.get("equals")):
+                return False
         uid = node.get("parent")
     return True
 
@@ -244,6 +281,9 @@ def apply_proposal(design, proposal, rid, tree):
     undefined = undefined_bindings(updated)
     if undefined:
         raise UndefinedBindingError(undefined, updated["bindings"])
+    rules = visibility_issues(updated)
+    if rules:
+        raise VisibilityRuleError(rules)
     issues = route_binding_issues(updated)
     if issues:
         raise RouteBindingError(issues)

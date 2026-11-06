@@ -454,6 +454,33 @@ class FrontendFlow(unittest.TestCase):
         self.assertIn("UI-example-username", suite)
         self.assertIn("ExampleUser", suite)
 
+    def test_not_equals_alert_is_hidden_until_its_message_is_set(self):
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        proposal = {"bindings": {"form.error": binding("string", "", "Rejection message")},
+            "elements": {"UI-P": node("page", None),
+                "UI-ALERT": node("alert", "UI-P", ["form.error"], text="{error}", visible={"var": "form.error", "not_equals": ""})},
+            "pages": {"p": {"route": "/", "root": "UI-P", "fixtures": {"default": {}, "error": {"form.error": "Taken"}}}},
+            "requirement_ui": ["UI-P", "UI-ALERT"], "step_ui": {}}
+        suite = existence_suite(apply_proposal(empty_design(), proposal, "REQ-A", self.tree), "p")
+        default, error = suite.split('test("p / error')
+        self.assertIn('getByTestId("UI-ALERT")).not.toBeVisible()', default)
+        self.assertIn('getByTestId("UI-ALERT")).toBeVisible()', error)
+        self.assertIn("Taken", error)
+
+    def test_rules_that_hide_own_content_or_are_malformed_are_rejected(self):
+        from infrastructure.stages.frontend.ui.design import VisibilityRuleError
+        for rule, problem in (({"var": "form.error", "equals": ""}, "empty"),
+                ({"var": "form.error", "equals": "", "not_equals": ""}, "malformed"),
+                ({"var": "form.error"}, "malformed"), ("form.error", "malformed")):
+            with self.subTest(rule=rule):
+                proposal = {"bindings": {"form.error": binding("string", "", "Rejection message")},
+                    "elements": {"UI-P": node("page", None), "UI-ALERT": node("alert", "UI-P", ["form.error"], visible=rule)},
+                    "pages": {"p": {"route": "/", "root": "UI-P"}}, "requirement_ui": ["UI-P"], "step_ui": {}}
+                with self.assertRaises(VisibilityRuleError) as raised:
+                    apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+                self.assertIn(problem, raised.exception.feedback["visibility_rules"]["UI-ALERT"]["problem"])
+                self.assertIn("not_equals", raised.exception.feedback["repair"])
+
     def test_undefined_element_binding_is_rejected_with_repair_feedback(self):
         from infrastructure.stages.frontend.ui.design import UndefinedBindingError
         from infrastructure.stages.frontend.ui.proposals import EXAMPLE
