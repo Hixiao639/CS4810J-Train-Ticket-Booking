@@ -73,7 +73,7 @@ class TextModel:
             raise ValueError("MAX_OUTPUT_TOKENS must be a positive integer") from error
         if self.max_output_tokens < 1:
             raise ValueError("MAX_OUTPUT_TOKENS must be a positive integer")
-        self.reasoning = os.getenv("MODEL_REASONING", "none").lower()
+        self.reasoning = os.getenv("MODEL_REASONING", "low").lower()
         if implementation and os.getenv("IMPLEMENTATION_REASONING"):
             self.reasoning = os.getenv("IMPLEMENTATION_REASONING").lower()
         if self.reasoning not in REASONING_MODES:

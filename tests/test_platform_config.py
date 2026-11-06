@@ -15,7 +15,7 @@ class PlatformConfig(unittest.TestCase):
                     try:
                         self.assertEqual(model.name, 'deepseek-v4-flash')
                         if cls is TextModel:
-                            self.assertEqual(model.reasoning, 'none')
+                            self.assertEqual(model.reasoning, 'low')
                             self.assertEqual(model.max_output_tokens, 8192)
                         self.assertEqual(str(model.client.base_url), 'https://platform.test/v1/')
                     finally:
