@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import json
 import re
 import traceback
-from time import monotonic
+from time import monotonic, sleep
 from uuid import uuid4
 from contextvars import ContextVar
 
@@ -20,6 +20,24 @@ from infrastructure.utils.presentation.artifacts import proposal_kind, render_ar
 
 
 _call = ContextVar("compiler_model_call", default=None)
+PROXY_RETRIES = 2
+
+
+def _proxy_error(error: BaseException) -> bool:
+    """The gateway reports upstream connection resets as HTTP 400, which the SDK never retries."""
+    from openai import BadRequestError
+    return isinstance(error, BadRequestError) and error.code == "proxy_error"
+
+
+def _create(client, arguments: dict):
+    for attempt in range(PROXY_RETRIES + 1):
+        try:
+            return client.chat.completions.create(**arguments)
+        except Exception as error:
+            if attempt == PROXY_RETRIES or not _proxy_error(error):
+                raise
+            _record("retry", error_type=type(error).__name__, message=str(error), attempt=attempt + 1)
+            sleep(5 * (attempt + 1))
 
 
 def _exception_chain(error: BaseException) -> list[dict[str, str]]:
@@ -282,7 +300,7 @@ def invoke(client, arguments: dict):
     try:
         _record("request", arguments=arguments)
         started = monotonic()
-        response = client.chat.completions.create(**arguments)
+        response = _create(client, arguments)
         elapsed = monotonic() - started
         # Preserve the SDK envelope and untouched message content before any JSON repair.
         raw = response.model_dump(mode="json")

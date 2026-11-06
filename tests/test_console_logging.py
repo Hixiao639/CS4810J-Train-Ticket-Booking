@@ -153,6 +153,34 @@ class ConsoleLogging(unittest.TestCase):
         self.assertIn("max_tokens", requests[2])
         self.assertEqual([record["status_code"] for record in records if record["event"] == "http_response"], [500, 400, 200])
 
+    def test_gateway_proxy_error_is_retried_but_other_bad_requests_are_not(self):
+        proxy = {"error": {"code": "proxy_error", "type": "invalid_request_error",
+            "message": "Post \"https://upstream/v1/chat/completions\": read: connection reset by peer"}}
+        attempts = []
+        def handler(request):
+            attempts.append(request)
+            return httpx.Response(400, json=proxy) if len(attempts) == 1 else httpx.Response(200, json=self.response('{"ok":true}'))
+        model = self.model(handler)
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()), \
+                patch("infrastructure.utils.presentation.model_io.sleep") as wait:
+            root = Path(temporary)
+            with console_log(root):
+                self.assertEqual(model.generate_json("Generate.", {}), {"ok": True})
+            events = [json.loads(line)["event"] for line in (root / "model_calls.jsonl").read_text().splitlines()]
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(wait.call_count, 1)
+        self.assertEqual(events.count("retry"), 1)
+        self.assertEqual(events.count("request"), 1)
+
+        attempts.clear()
+        model = self.model(lambda request: attempts.append(request) or httpx.Response(400, json={"error": {"message": "Bad input"}}))
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()), \
+                patch("infrastructure.utils.presentation.model_io.sleep") as wait:
+            with console_log(Path(temporary)), self.assertRaisesRegex(RuntimeError, "Bad input"):
+                model.generate_json("Generate.", {})
+        self.assertEqual(len(attempts), 1)
+        wait.assert_not_called()
+
     def test_all_task_types_use_low_reasoning_on_the_wire(self):
         payloads = [{}, {"entity_name": "Note"},
             {"entity_name": "Note", "correction": {"error": "Invalid SQL"}},
