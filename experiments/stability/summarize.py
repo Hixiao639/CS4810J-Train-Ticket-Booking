@@ -43,6 +43,13 @@ def repairs(log_path):
     return found
 
 
+def reasoning_fallbacks(log):
+    """Count retries without reasoning; main.py runs log them only to compiler.log."""
+    if not log.exists():
+        return 0
+    return log.read_text(errors="replace").count("retrying once with reasoning disabled")
+
+
 def run_summary(out):
     arc = out / ".arc"
     report = load(arc / "compilation.json") or {}
@@ -65,6 +72,7 @@ def run_summary(out):
         "total_tokens": sum(tokens.values()),
         "multi_attempt": {f"{stage} | {label}": n for (stage, label), n in sorted(attempts.items()) if n > 1},
         "repairs": repairs(out / "compiler.log"),
+        "reasoning_fallbacks": reasoning_fallbacks(out / "compiler.log"),
         "schema": load(arc / "db_schema.json"), "obligations": load(arc / "db_obligations.json"),
         "apis": load(arc / "backend_apis.json")}
 
