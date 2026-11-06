@@ -59,7 +59,7 @@ def implement_db(arc_dir: Path, pause: bool = False, max_attempts: int = 10) -> 
     order = [name for group in groups for name in group]
     dependencies = table_dependencies(schema)
     print("Table implementation order: " + (" -> ".join(order) or "(No tables.)"), flush=True)
-    model = TextModel() if order else None
+    model = TextModel(implementation=True) if order else None
     implementations = {}
     for group in groups:
         for name in group:

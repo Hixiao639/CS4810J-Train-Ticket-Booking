@@ -20,3 +20,18 @@ class PlatformConfig(unittest.TestCase):
                         self.assertEqual(str(model.client.base_url), 'https://platform.test/v1/')
                     finally:
                         model.client.close()
+
+    def test_implementation_stages_can_override_reasoning(self):
+        base = {'OPENAI_API_KEY': 'test-only', 'MODEL_REASONING': 'low'}
+        cases = [({}, False, 'low'), ({}, True, 'low'),
+            ({'IMPLEMENTATION_REASONING': 'none'}, False, 'low'),
+            ({'IMPLEMENTATION_REASONING': 'NONE'}, True, 'none')]
+        for extra, implementation, expected in cases:
+            with self.subTest(extra=extra, implementation=implementation), \
+                    patch.dict(os.environ, {**base, **extra}, clear=True), patch('infrastructure.shared.models.text.load_dotenv'):
+                model = TextModel(implementation=implementation)
+                model.client.close()
+                self.assertEqual(model.reasoning, expected)
+        with patch.dict(os.environ, {**base, 'IMPLEMENTATION_REASONING': 'medium'}, clear=True), \
+                patch('infrastructure.shared.models.text.load_dotenv'), self.assertRaisesRegex(ValueError, 'IMPLEMENTATION_REASONING'):
+            TextModel(implementation=True)
