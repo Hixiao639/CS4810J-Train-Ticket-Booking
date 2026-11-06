@@ -20,7 +20,7 @@ from infrastructure.utils.presentation.artifacts import proposal_kind, render_ar
 
 
 _call = ContextVar("compiler_model_call", default=None)
-PROXY_RETRIES = 2
+GATEWAY_RETRIES = 2
 
 
 def _proxy_error(error: BaseException) -> bool:
@@ -30,14 +30,22 @@ def _proxy_error(error: BaseException) -> bool:
 
 
 def _create(client, arguments: dict):
-    for attempt in range(PROXY_RETRIES + 1):
+    """Retry gateway faults the SDK misses; the SDK returns a non-JSON 200 body as str."""
+    for attempt in range(GATEWAY_RETRIES + 1):
         try:
-            return client.chat.completions.create(**arguments)
+            response = client.chat.completions.create(**arguments)
         except Exception as error:
-            if attempt == PROXY_RETRIES or not _proxy_error(error):
+            if attempt == GATEWAY_RETRIES or not _proxy_error(error):
                 raise
-            _record("retry", error_type=type(error).__name__, message=str(error), attempt=attempt + 1)
-            sleep(5 * (attempt + 1))
+            fault = f"{type(error).__name__}: {error}"
+        else:
+            if not isinstance(response, str):
+                return response
+            fault = f"non-JSON response body: {response[:200]!r}"
+            if attempt == GATEWAY_RETRIES:
+                raise RuntimeError(f"Model gateway returned a {fault}")
+        _record("retry", fault=fault, attempt=attempt + 1)
+        sleep(5 * (attempt + 1))
 
 
 def _exception_chain(error: BaseException) -> list[dict[str, str]]:
