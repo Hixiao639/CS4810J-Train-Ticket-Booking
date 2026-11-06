@@ -6,10 +6,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
-from infrastructure.utils.presentation.model_io import http_client, invoke
+from infrastructure.utils.presentation.model_io import http_client, invoke, record_event
 
 
 JSON_OUTPUT_RULE = "Return exactly one JSON object without Markdown."
+REASONING_MODES = {"auto", "provider", "none", "low", "high", "max"}
 
 
 class TruncatedOutput(ValueError):
@@ -55,8 +56,12 @@ def reasoning_arguments(name, mode):
 
 class TextModel:
     """Transport for structured stage proposals and file-edit responses."""
-    def __init__(self, *, json_mode: bool = True) -> None:
-        """Read compiler/.env and configure the text model client; reject missing credentials or model name."""
+    def __init__(self, *, json_mode: bool = True, implementation: bool = False) -> None:
+        """Read compiler/.env and configure the text model client; reject missing credentials or model name.
+
+        implementation=True marks stages that write code from an accepted design (05, 08, 10, 12);
+        IMPLEMENTATION_REASONING overrides MODEL_REASONING for them.
+        """
         load_dotenv(Path(__file__).resolve().parents[3] / ".env", encoding="utf-8-sig")
         self.name = os.getenv("MODEL") or "deepseek-v4-flash"
         api_key = os.getenv("OPENAI_API_KEY")
@@ -69,8 +74,10 @@ class TextModel:
         if self.max_output_tokens < 1:
             raise ValueError("MAX_OUTPUT_TOKENS must be a positive integer")
         self.reasoning = os.getenv("MODEL_REASONING", "none").lower()
-        if self.reasoning not in {"auto", "provider", "none", "low", "high", "max"}:
-            raise ValueError("MODEL_REASONING must be auto, provider, none, low, high or max")
+        if implementation and os.getenv("IMPLEMENTATION_REASONING"):
+            self.reasoning = os.getenv("IMPLEMENTATION_REASONING").lower()
+        if self.reasoning not in REASONING_MODES:
+            raise ValueError("MODEL_REASONING and IMPLEMENTATION_REASONING must be auto, provider, none, low, high or max")
         self._reasoning_supported = True
         self.json_mode = json_mode
         self._token_parameter = "max_completion_tokens"
@@ -103,11 +110,9 @@ class TextModel:
                     continue
                 raise
 
-    def generate_json(self, instructions: str, payload: dict) -> dict:
-        """Request JSON using the stage prompt and serialized task data."""
-        mode = getattr(self, "reasoning", "low")
+    def _complete(self, instructions: str, payload: dict, mode: str):
         try:
-            response = self._request(
+            return self._request(
                 model=self.name,
                 messages=[
                     {"role": "system", "content": instructions.rstrip() + "\n" + JSON_OUTPUT_RULE},
@@ -118,7 +123,22 @@ class TextModel:
             )
         except OpenAIError as error:
             raise RuntimeError(f"Text model request failed: {error}") from error
-        if response.choices and response.choices[0].finish_reason == "length":
+
+    def generate_json(self, instructions: str, payload: dict) -> dict:
+        """Request JSON using the stage prompt and serialized task data.
+
+        A truncated response with reasoning enabled is retried once with reasoning disabled: in recorded
+        runs most truncations spent >=80% of the cap on reasoning, and a larger cap did not help.
+        """
+        mode = getattr(self, "reasoning", "low")
+        response = self._complete(instructions, payload, mode)
+        if (truncated(response) and mode not in {"none", "provider"}
+                and getattr(self, "_reasoning_supported", True)):
+            usage = response.usage.model_dump() if response.usage else {}
+            record_event("reasoning_fallback", reasoning=mode, usage=usage)
+            print(f"Output truncated with reasoning={mode}; retrying once with reasoning disabled.", flush=True)
+            response = self._complete(instructions, payload, "none")
+        if truncated(response):
             raise TruncatedOutput(response.choices[0].message.content or "",
                 f"Model output was truncated (finish_reason=length). The output budget is "
                 f"{self.max_output_tokens} tokens including reasoning; this is not an input-length error. "
@@ -130,3 +150,7 @@ class TextModel:
             raise ValueError("Text model returned empty content")
         content = response.choices[0].message.content.strip()
         return read_json_object(content)
+
+
+def truncated(response) -> bool:
+    return bool(response.choices) and response.choices[0].finish_reason == "length"

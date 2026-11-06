@@ -75,6 +75,11 @@ def _record(event: str, **data) -> None:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def record_event(event: str, **data) -> None:
+    """Append a non-SDK event (for example a reasoning fallback) to model_calls.jsonl."""
+    _record(event, **data)
+
+
 def _message_text(message: dict) -> str:
     """Return message text verbatim, without the transport JSON envelope."""
     content = message.get("content")

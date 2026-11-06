@@ -11,7 +11,7 @@ from unittest.mock import patch
 import httpx
 from openai import OpenAI
 
-from infrastructure.shared.models.text import TextModel, reasoning_arguments
+from infrastructure.shared.models.text import TextModel, TruncatedOutput, reasoning_arguments
 from infrastructure.shared.models.vision import VisualModel
 from infrastructure.utils.presentation.console import DemoConsole, preview, show_panel, display_width, WaitingStatus
 from infrastructure.utils.presentation.logging import console_log
@@ -272,6 +272,50 @@ class ConsoleLogging(unittest.TestCase):
         model.max_output_tokens = 320000
         with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, r"finish_reason=length.*320000 tokens including reasoning"):
             model.generate_json("Implement", {"task": {}})
+
+    def test_reasoning_truncation_retries_once_with_reasoning_disabled(self):
+        attempts = []
+        def handler(request):
+            attempts.append(json.loads(request.content))
+            if len(attempts) == 1:
+                return httpx.Response(200, json=self.response("", finish="length"))
+            return httpx.Response(200, json=self.response('{"ok":true}'))
+        model = self.model(handler)
+        model.name, model.reasoning = "deepseek-flash", "low"
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
+            root = Path(temporary)
+            with console_log(root):
+                self.assertEqual(model.generate_json("Implement", {"task": {}}), {"ok": True})
+            events = [json.loads(line)["event"] for line in (root / "model_calls.jsonl").read_text().splitlines()]
+        self.assertEqual([request["thinking"] for request in attempts], [{"type": "enabled"}, {"type": "disabled"}])
+        self.assertNotIn("reasoning_effort", attempts[1])
+        self.assertEqual(attempts[0]["messages"], attempts[1]["messages"])
+        self.assertEqual(events.count("reasoning_fallback"), 1)
+        self.assertEqual(events.count("request"), 2)
+
+    def test_fallback_truncation_raises_with_the_fallback_content(self):
+        attempts = []
+        def handler(request):
+            attempts.append(json.loads(request.content))
+            content = "" if len(attempts) == 1 else '{"edits":[{"path":"a.ts","content":"x"},'
+            return httpx.Response(200, json=self.response(content, finish="length"))
+        model = self.model(handler)
+        model.name, model.reasoning = "deepseek-flash", "low"
+        with redirect_stdout(StringIO()), self.assertRaises(TruncatedOutput) as raised:
+            model.generate_json("Implement", {"task": {}})
+        self.assertEqual(len(attempts), 2)
+        self.assertIn('"a.ts"', raised.exception.content)
+
+    def test_truncation_without_reasoning_is_not_retried(self):
+        for mode in ("none", "provider"):
+            with self.subTest(mode=mode):
+                attempts = []
+                model = self.model(lambda request: attempts.append(request)
+                    or httpx.Response(200, json=self.response("", finish="length")))
+                model.name, model.reasoning = "deepseek-flash", mode
+                with redirect_stdout(StringIO()), self.assertRaises(TruncatedOutput):
+                    model.generate_json("Implement", {"task": {}})
+                self.assertEqual(len(attempts), 1)
 
     def test_many_files_and_edits_are_not_limited_by_console_preview_caps(self):
         files = {f"frontend/src/part-{index}.ts": {"content": f"export const value = {index};", "writable": True}
