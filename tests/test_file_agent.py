@@ -39,8 +39,35 @@ class FileAgentTests(unittest.TestCase):
         gate=Mock(side_effect=UICheckFailure({"failures":["Error: visible\nLocator: item\nExpected: 8\nReceived: 1\nCall log: retry detail"]}))
         with self.assertRaises(AgentExhausted) as raised:
             run_file_agent(model,"",{},workspace,gate,10,Mock(),"repeat")
-        self.assertEqual(raised.exception.turns,2)
-        self.assertEqual(model.generate_json.call_count,2)
+        from infrastructure.shared.agent.loop import REPEAT_LIMIT
+        self.assertEqual(raised.exception.turns,REPEAT_LIMIT)
+        self.assertEqual(model.generate_json.call_count,REPEAT_LIMIT)
+        self.assertTrue(raised.exception.stalled)
+
+    def test_one_unproductive_repair_attempt_does_not_end_the_task(self):
+        """The diagnosis arrives on round one; round two must be allowed to act on it."""
+        from infrastructure.shared.agent.loop import AgentExhausted
+        from infrastructure.stages.frontend.ui.testing import UICheckFailure
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        model=Mock(); model.generate_json.return_value={"edits":[]}
+        same=UICheckFailure({"failures":["Expected: 8\nReceived: 1"]})
+        gate=Mock(side_effect=[same,same,{"ok":True}])
+        result=run_file_agent(model,"",{},workspace,gate,10,Mock(),"correction")
+        self.assertEqual(result["turns"],3)
+        self.assertEqual(gate.call_count,3)
+
+    def test_budget_exhaustion_without_a_repeated_signature_is_not_reported_as_stalled(self):
+        """A converging repair that runs out of rounds is distinguishable from a stall."""
+        from infrastructure.shared.agent.loop import AgentExhausted
+        from infrastructure.stages.frontend.ui.testing import UICheckFailure
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        model=Mock(); model.generate_json.return_value={"edits":[]}
+        gate=Mock(side_effect=[UICheckFailure({"failures":[f"Expected: 8\nReceived: {value}"]})
+            for value in range(4)])
+        with self.assertRaises(AgentExhausted) as raised:
+            run_file_agent(model,"",{},workspace,gate,3,Mock(),"converging")
+        self.assertEqual(raised.exception.turns,3)
+        self.assertFalse(raised.exception.stalled)
 
     def test_changed_failure_is_allowed_to_continue(self):
         from infrastructure.stages.frontend.ui.testing import UICheckFailure
@@ -63,10 +90,12 @@ class FileAgentTests(unittest.TestCase):
             return TriggerCheckFailure("failed",{"typecheck":{"returncode":0},"e2e":report} if nested else report)
         for nested in (False, True):
             with self.subTest(nested=nested):
-                gate=Mock(side_effect=[crash(51234,nested),crash(51877,nested)])
+                from infrastructure.shared.agent.loop import REPEAT_LIMIT
+                gate=Mock(side_effect=[crash(51234,nested),crash(51877,nested)]*REPEAT_LIMIT)
                 with self.assertRaises(AgentExhausted) as raised:
                     run_file_agent(model,"",{},workspace,gate,10,Mock(),"server")
-                self.assertEqual(raised.exception.turns,2)
+                self.assertEqual(raised.exception.turns,REPEAT_LIMIT)
+                self.assertTrue(raised.exception.stalled)
                 gate=Mock(side_effect=[crash(51234,nested),crash(51877,nested,"Error: Cannot find module './db'"),{"ok":True}])
                 self.assertEqual(run_file_agent(model,"",{},workspace,gate,10,Mock(),"server")["turns"],3)
 

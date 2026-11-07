@@ -174,6 +174,15 @@ class ImplementationRecovery(unittest.TestCase):
             self.assertNotIn(('REQ-B', 'implementation'), calls)
             archive = root / report['requirements']['REQ-A']['archive']
             self.assertTrue(list((archive / 'files/frontend/src/triggers').glob('*.ts')))
+            # A failed requirement keeps its salvaged sources, so the final compiler-owned
+            # registry must keep their handlers. Registering only accepted requirements
+            # silently deleted them and left UI that no remaining test could attribute
+            # back to this failure.
+            registry = (root / 'frontend/src/ui-triggers.ts').read_text()
+            for tid, path in json.loads((root / '.arc/implementation_paths.json').read_text())['trigger'].items():
+                if (root / path).is_file():
+                    self.assertIn(json.dumps(tid), registry, tid)
+            self.assertIn(json.dumps('TR-SAVE'), registry)
             # One build proves the salvage gate; one remains in final verification.
             self.assertEqual(checks.build.call_count, 2)
 

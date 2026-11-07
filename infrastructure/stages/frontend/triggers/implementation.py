@@ -343,7 +343,12 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
             save_json(arc_dir / "frontend_e2e.json", report)
             console.show(label + " | GREEN", result["output"])
         save_json(arc_dir / "frontend_e2e.json", report)
-    sync_triggers(output, ui, design, backend, implemented)
+    # Register every designed trigger, not only the accepted ones. sync_triggers already
+    # skips identities whose source is absent, so a restored baseline stays unregistered
+    # while a salvaged partial implementation stays reachable. Activating only the accepted
+    # set silently deleted handlers a failed task had written and verified to compile,
+    # leaving dead UI that no remaining test could attribute back to the failure.
+    sync_triggers(output, ui, design, backend, set(design["triggers"]))
     console.show("Final frontend verification", "All requirements were attempted. Run available functional suites, UI regression and both builds.")
     files = [test_path(rid, output) for rid in tree.leaves
         if report["requirements"].get(rid, {}).get("status") != "NO_TRIGGERS"

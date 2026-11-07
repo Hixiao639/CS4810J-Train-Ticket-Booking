@@ -585,6 +585,34 @@ class FrontendFlow(unittest.TestCase):
             {"read": ["Note.id", "Note.text"], "write": []})
         self.assertEqual(result["triggers"]["T"]["read"], ["form.text"])
 
+    def test_trigger_synthesis_rejects_a_displayed_value_with_no_writer_on_its_page(self):
+        """A page that displays a value another page writes must load it on entry."""
+        from infrastructure.stages.frontend.triggers.synthesis import synthesize_triggers
+        # The summary page displays summary.count, but only a trigger on the editor writes
+        # it; drop the summary mount trigger that reloads it on entry. This mirrors a detail
+        # page showing saved metadata that only the create form ever writes.
+        interactions = deepcopy(self.interactions)
+        del interactions["triggers"]["TR-COUNT"]
+        interactions["triggers"]["TR-SAVE"]["write"].append("summary.count")
+        calls = []
+
+        def generate(instructions, payload):
+            calls.append(deepcopy(payload))
+            rid = payload["requirement"]["id"]
+            ids = interactions["requirements"][rid]
+            return {"triggers": {tid: interactions["triggers"][tid] for tid in ids},
+                "requirement_triggers": ids, "step_triggers": {}}
+
+        with self.assertRaisesRegex(RuntimeError, "summary displays summary.count"):
+            synthesize_triggers(self.arc, self.ui, self.tree, self.backend,
+                self.tree.requirements, Mock(generate_json=generate), Mock(), max_attempts=2)
+        self.assertEqual(len(calls), 2)
+
+    def test_trigger_synthesis_accepts_a_page_whose_writer_is_its_own_mount(self):
+        """The same design passes once the displayed value has a trigger on that page."""
+        from infrastructure.stages.frontend.triggers.design import unwritten_renderings
+        self.assertEqual(unwritten_renderings(self.ui, self.interactions["triggers"]), {})
+
     def test_trigger_synthesis_only_retries_json_and_has_no_contract_pass(self):
         from infrastructure.stages.frontend.triggers.synthesis import synthesize_triggers
         calls = []

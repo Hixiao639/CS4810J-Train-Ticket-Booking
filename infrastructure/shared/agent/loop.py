@@ -9,6 +9,13 @@ from infrastructure.shared.agent.files import FileWorkspace
 from infrastructure.shared.agent.protocol import FILE_EDIT_RULES
 from infrastructure.shared.agent.proposals import RESPONSE_ERRORS, response_feedback
 
+# Stop only after this many consecutive rounds reproduce the identical check signature.
+# At two, a single unproductive attempt ended the task before the model could act on the
+# correction: the first failing round supplies the diagnosis, and the second is often a
+# partial fix that has not yet moved the assertion. Stopping at three still bounds cost
+# while leaving room for one correction attempt after the diagnosis.
+REPEAT_LIMIT = 3
+
 
 def complete_edits(content: str) -> list[dict]:
     """Return the edits whose JSON objects closed before a truncated response ended."""
@@ -66,12 +73,21 @@ def check_signature(feedback) -> tuple:
 
 
 class AgentExhausted(ValueError):
-    """A recoverable task failure with the last real repair feedback."""
+    """A recoverable task failure with the last real repair feedback.
 
-    def __init__(self, label, turns, feedback):
-        super().__init__(f"Agent exhausted {turns} rounds for {label}")
+    `stalled` distinguishes the two ways this ends: the model kept producing the same
+    failing check signature, or it used every round while the reported failure changed.
+    Only the first is evidence that more rounds would not help; the second means the
+    budget was too small for a converging repair.
+    """
+
+    def __init__(self, label, turns, feedback, cause=None, stalled=False):
+        super().__init__(f"Agent exhausted {turns} rounds for {label}"
+            + (" while the acceptance check kept reporting the same failure" if stalled else ""))
         self.turns = turns
         self.feedback = feedback
+        self.cause = cause
+        self.stalled = stalled
 
 
 def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, gate,
@@ -112,8 +128,8 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
             if signature:
                 repeated = repeated + 1 if signature == previous_failure else 1
                 previous_failure = signature
-                if repeated >= 2:
-                    raise AgentExhausted(label, turn, feedback) from error
+                if repeated >= REPEAT_LIMIT:
+                    raise AgentExhausted(label, turn, feedback, cause=error, stalled=True) from error
             else:
                 previous_failure, repeated = None, 0
     raise AgentExhausted(label, max_turns, feedback)
