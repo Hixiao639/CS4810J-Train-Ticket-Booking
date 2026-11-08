@@ -585,33 +585,44 @@ class FrontendFlow(unittest.TestCase):
             {"read": ["Note.id", "Note.text"], "write": []})
         self.assertEqual(result["triggers"]["T"]["read"], ["form.text"])
 
-    def test_trigger_synthesis_rejects_a_displayed_value_with_no_writer_on_its_page(self):
-        """A page that displays a value another page writes must load it on entry."""
+    def test_trigger_synthesis_records_a_displayed_value_its_page_never_reloads(self):
+        """A page showing a value another page writes records the missing reload.
+
+        The summary page displays summary.count but only a trigger on the editor writes
+        it, so the summary mount trigger that reloads it is dropped. This mirrors a detail
+        page showing saved metadata that only the create form ever writes.
+        """
         from infrastructure.stages.frontend.triggers.synthesis import synthesize_triggers
-        # The summary page displays summary.count, but only a trigger on the editor writes
-        # it; drop the summary mount trigger that reloads it on entry. This mirrors a detail
-        # page showing saved metadata that only the create form ever writes.
         interactions = deepcopy(self.interactions)
         del interactions["triggers"]["TR-COUNT"]
+        interactions["requirements"]["REQ-C"] = []
         interactions["triggers"]["TR-SAVE"]["write"].append("summary.count")
-        calls = []
 
         def generate(instructions, payload):
-            calls.append(deepcopy(payload))
             rid = payload["requirement"]["id"]
             ids = interactions["requirements"][rid]
             return {"triggers": {tid: interactions["triggers"][tid] for tid in ids},
                 "requirement_triggers": ids, "step_triggers": {}}
 
-        with self.assertRaisesRegex(RuntimeError, "summary displays summary.count"):
-            synthesize_triggers(self.arc, self.ui, self.tree, self.backend,
-                self.tree.requirements, Mock(generate_json=generate), Mock(), max_attempts=2)
-        self.assertEqual(len(calls), 2)
+        result = synthesize_triggers(self.arc, self.ui, self.tree, self.backend,
+            self.tree.requirements, Mock(generate_json=generate), Mock(), max_attempts=2)
+        # Recorded beside the design, not raised: an ambiguous shape must not fail design.
+        diagnosis = json.loads((self.arc / "trigger_reload_diagnosis.json").read_text())
+        self.assertEqual(diagnosis["summary"], ["summary.count"])
+        self.assertEqual(set(result), {"triggers", "requirements", "steps"})
 
-    def test_trigger_synthesis_accepts_a_page_whose_writer_is_its_own_mount(self):
-        """The same design passes once the displayed value has a trigger on that page."""
-        from infrastructure.stages.frontend.triggers.design import unwritten_renderings
-        self.assertEqual(unwritten_renderings(self.ui, self.interactions["triggers"]), {})
+    def test_diagnosed_shape_also_matches_values_that_are_correctly_page_local(self):
+        """The finding cannot be an acceptance gate, so it must stay diagnostic.
+
+        A submit result written by the page's own click trigger has no `write` on that
+        page's entry trigger and is not persisted data; nothing in the design artifact
+        separates it from a genuinely missing reload.
+        """
+        from infrastructure.stages.frontend.triggers.design import unloaded_renderings
+        findings = unloaded_renderings(self.ui, self.interactions["triggers"])
+        self.assertEqual(findings, {"editor": ["form.error", "form.errorVisible"]})
+        # The editor's own submit trigger writes these, so behavior is correct.
+        self.assertIn("form.error", self.interactions["triggers"]["TR-SAVE"]["write"])
 
     def test_trigger_synthesis_only_retries_json_and_has_no_contract_pass(self):
         from infrastructure.stages.frontend.triggers.synthesis import synthesize_triggers

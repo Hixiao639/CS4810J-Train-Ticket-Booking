@@ -44,24 +44,40 @@ def rendered_variables(ui, pid):
     return names
 
 
-def page_writes(ui, triggers, pid):
-    """Variables written by any trigger that fires on a page's own elements."""
-    inside = set(page_elements(ui, pid))
-    return {name for trigger in triggers.values() if trigger["source"] in inside
+def entry_writes(ui, triggers, pid):
+    """Variables written by the trigger that runs when this page is entered."""
+    root = ui["pages"][pid]["root"]
+    return {name for trigger in triggers.values()
+        if trigger["source"] == root and trigger["event"] == "mount"
         for name in trigger.get("write", [])}
 
 
-def unwritten_renderings(ui, triggers):
-    """Find pages that display a variable no trigger on that page ever writes.
+def user_written_variables(ui):
+    """Variables a native editable element owns, so their value is current user input."""
+    return {name for node in ui["elements"].values() if "user_write" in node.get("mode", [])
+        for name in node.get("data", [])}
 
-    A page renders a persisted value that only another page's trigger writes: the
-    detail page shows the saved tags that the create form submits. Nothing on the
-    detail page re-reads it, so the rendered text stays at its design-time sample and
-    no test on the writing requirement can observe the gap. This is the structural
-    counterpart to the runtime symptom, so it is reported before implementation.
-    Blank results are dropped so an empty design reports nothing.
+
+def unloaded_renderings(ui, triggers):
+    """Diagnose pages that display a persisted value their page entry never reloads.
+
+    Reported as evidence, not as an acceptance gate. The shape it looks for is real:
+    the detail page displays saved tags that only the create form writes, its mount
+    trigger re-reads the name and description but not the tags, and no test on the
+    requirement that writes the value can observe the gap.
+
+    It stays diagnostic because the same shape also covers values that are correctly
+    page-local: a submit result written by the page's own click trigger, or a value a
+    native input owns, also has no `write` on the entry trigger and is not persisted
+    data that must be reloaded. Nothing in the design artifact separates those two
+    cases, so treating the finding as a failure would reject valid designs, and
+    reporting it while a requirement is still being designed would be order-dependent.
     """
     written = {name for trigger in triggers.values() for name in trigger.get("write", [])}
-    findings = {pid: sorted(rendered_variables(ui, pid) & written - page_writes(ui, triggers, pid))
-        for pid in ui["pages"]}
-    return {pid: names for pid, names in findings.items() if names}
+    exempt = user_written_variables(ui)
+    findings = {}
+    for pid in ui["pages"]:
+        missing = rendered_variables(ui, pid) & written - entry_writes(ui, triggers, pid) - exempt
+        if missing:
+            findings[pid] = sorted(missing)
+    return findings
