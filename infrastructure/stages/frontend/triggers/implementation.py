@@ -104,7 +104,12 @@ contract to resolve field names, types, status branches and stored-data conventi
 Implement this requirement's behavior; supporting page context does not require building
 unrelated workflows early. Keep responses short by editing only files that need changes.
 implementation_paths maps each trigger to its supplied writable file; null file content
-means that file must be created. Return all required implementations in one edits list.
+means that file must be created. Every listed trigger file must exist before acceptance.
+Order the edits so that each required trigger file is complete before you start optional
+extras such as page repairs. A response that hits the output budget is cut off at the end,
+so a file written last is lost while earlier ones are kept; returning five short files one
+at a time across rounds is cheaper than one oversized response that must be repeated.
+Keep each file focused on the behavior this requirement needs.
 Export handle(context: UiTriggerContext): void | Promise<void> from
 one source file per trigger, importing UiTriggerContext from frontend/src/ui-runtime.ts.
 Ordinary helper functions may be shared through supplied writable sources.
@@ -275,7 +280,12 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                 absent = [tid for tid in sorted(targets)
                     if not (path := selected_path(output, "trigger", tid)) or not (output / path).is_file()]
                 if absent:
-                    raise ValueError("Create all supplied trigger files before acceptance: " + ", ".join(absent))
+                    # Ask for a few at a time. Demanding every file in one response pushes
+                    # the model to overshoot the output budget, and a response cut off at
+                    # the end loses the last file while keeping earlier ones.
+                    raise ValueError(
+                        "Create these trigger files; one or two complete files per response is enough, "
+                        "and the remaining names stay listed until they exist: " + ", ".join(absent))
                 result = implementation_checks()
                 try:
                     for kind in ("typecheck", "backend_typecheck"):

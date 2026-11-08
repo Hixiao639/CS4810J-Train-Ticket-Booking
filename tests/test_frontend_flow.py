@@ -209,7 +209,7 @@ class FrontendFlow(unittest.TestCase):
                             "frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"))
                     return {"edits": edits}
                 if partial_batch:
-                    self.assertIn("Create all supplied trigger files", payload["feedback"][0]["error"])
+                    self.assertIn("Create these trigger files", payload["feedback"][0]["error"])
                     missing = [path for path in task["implementation_paths"].values()
                         if payload["files"][path]["content"] is None]
                     self.assertEqual(len(missing), 1)
