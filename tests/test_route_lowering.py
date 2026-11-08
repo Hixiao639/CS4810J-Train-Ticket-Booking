@@ -75,3 +75,53 @@ syncControlValues(root,bindings,{...values,name:""});assert.equal(name.value,"")
             path=Path(d)/'controls.ts';path.write_text(source)
             result=subprocess.run([node,'--experimental-strip-types',str(path)],capture_output=True,text=True,timeout=10)
             self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_click_on_a_container_entry_reports_that_entry_not_the_whole_list(self):
+        """A trigger on a list must receive the activated entry's text, not all entries.
+
+        The page list owns the trigger that opens a page, and the container's own text is
+        every title and excerpt concatenated. Reading it produced a page title with the
+        body appended, which no page source could correct.
+        """
+        node=shutil.which('node')
+        if not node: self.skipTest('Node required for runtime regression')
+        capture=APP_SOURCE.split('const capture = ')[1].split('useEffect(() =>')[0]
+        source='''import assert from "node:assert/strict";
+class El {
+  constructor(text,attributes={}){this.textContent=text;this.attributes=attributes;this.children=[];}
+  getAttribute(name){return this.attributes[name]??null;}
+  contains(other){return other===this||this.children.includes(other);}
+}
+globalThis.Element=El;
+globalThis.HTMLInputElement=class extends El{};
+globalThis.HTMLTextAreaElement=class extends El{};
+globalThis.HTMLSelectElement=class extends El{};
+globalThis.HTMLButtonElement=class extends El{};
+// The deepest element inside the entry carries the trigger's test id; the walk from
+// the click target up to the capture root collects it.
+const list=new El("AlphaAlpha bodyBetaBeta body",{"data-testid":"list"});
+const linkA=new El("Alpha",{"data-testid":"item-a"});const linkB=new El("Beta",{"data-testid":"item-b"});
+linkA.parentElement=list;linkB.parentElement=list;list.parentElement=null;
+list.children=[linkA,linkB];
+const invoked=[];
+const invoke=async(trigger,input)=>{invoked.push({source:trigger.source,value:input.value});};
+const triggers=[{id:"TR-open",source:"list",event:"click"}];
+let fixture=false,update=()=>{},syncInput=()=>{},report=()=>{};
+const event=(target,kind="click")=>({target,currentTarget:null,preventDefault(){},nativeEvent:{}});
+const capture = '''+capture+'''
+capture("click",event(linkA));
+setTimeout(()=>{
+  assert.equal(invoked.length,1,"the list trigger fires for a click inside an entry");
+  assert.equal(invoked[0].value,"Alpha","clicked entry, not the concatenated list");
+  invoked.length=0;
+  capture("click",event(list));
+  setTimeout(()=>{
+    assert.equal(invoked[0].value,"AlphaAlpha bodyBetaBeta body","clicking the container itself keeps its own text");
+    console.log("ok");
+  },0);
+},0);
+'''
+        with TemporaryDirectory() as d:
+            path=Path(d)/'capture.ts';path.write_text(source)
+            result=subprocess.run([node,'--experimental-strip-types',str(path)],capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)

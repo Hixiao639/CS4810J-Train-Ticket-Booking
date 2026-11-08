@@ -158,7 +158,7 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
     checks = E2EChecks(output, max_tests)
     checks.install_browser()
     accepted, implemented = [], set()
-    selection = SourceFiles(output, ui)
+    selection = SourceFiles(output, ui, design=design)
     backend_selection = SourceFiles(output, root="backend/src", tests_root="backend/tests")
     report["status"] = "IMPLEMENTING"
     save_json(arc_dir / "frontend_e2e.json", report)

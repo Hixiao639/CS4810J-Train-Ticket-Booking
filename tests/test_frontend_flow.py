@@ -327,6 +327,31 @@ class FrontendFlow(unittest.TestCase):
         self.assertNotIn("frontend/src/unrelated.ts", files)
         self.assertFalse(files["frontend/src/ui-runtime.ts"]["writable"])
 
+    def test_feedback_supplies_the_page_that_navigates_to_a_failing_destination(self):
+        """A destination-page failure can be caused by the page holding its link.
+
+        The summary page is opened by a trigger whose source lives on the editor's
+        subtree. When the report names only the destination, following the element's
+        parents stops at the summary root, so the editor is never supplied and the model
+        repairs already-correct files.
+        """
+        from infrastructure.shared.project.entrypoints import remember_path
+        from infrastructure.shared.agent.context import SourceFiles
+        editor, summary = "frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"
+        remember_path(self.output, "page", "editor", editor)
+        remember_path(self.output, "page", "summary", summary)
+        save_text(self.output / editor, "export function Page() { return null; }")
+        save_text(self.output / summary, "export function Page() { return null; }")
+        # TR-SAVE on the editor navigates to UI-SUMMARY, which TR-COUNT serves on mount.
+        selected = SourceFiles(self.output, self.ui, design=self.interactions)
+        workspace = selected.workspace(triggers=["TR-COUNT"])
+        self.assertNotIn(editor, workspace.files)
+        selected.feedback(workspace, {"error": "UI-SUMMARY root is not visible",
+            "failures": ["Locator: getByTestId('UI-SUMMARY')", "Error: element(s) not found"]})
+        self.assertIn(editor, workspace.files)
+        self.assertIn(editor, workspace.writable)
+        self.assertIn(summary, workspace.files)
+
     def test_feedback_expands_page_dependencies_and_preserves_frozen_tests(self):
         """A locator/compiler error exposes repairable sources, never accepted tests."""
         from infrastructure.shared.project.entrypoints import remember_path

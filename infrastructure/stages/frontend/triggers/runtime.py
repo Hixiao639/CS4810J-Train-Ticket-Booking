@@ -159,8 +159,15 @@ export function App() {
       for (const trigger of matches) {
         const source = sourceElements.get(trigger.source);
         const native = source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement || source instanceof HTMLSelectElement;
+        // A trigger may sit on a container such as a list, where the container's own
+        // text is every item concatenated. Prefer the text of the element actually
+        // clicked inside it, so the value names the activated entry rather than the
+        // whole list.
+        const clicked = event.target instanceof Element ? event.target : null;
+        const clickedText = clicked && source && clicked !== source && source.contains(clicked)
+          ? clicked.textContent?.trim() : undefined;
         const value = kind === "click" && source && !native
-          ? source.getAttribute("data-value") ?? ((source instanceof HTMLButtonElement && source.value) || source.textContent?.trim() || input.value)
+          ? source.getAttribute("data-value") ?? ((source instanceof HTMLButtonElement && source.value) || clickedText || source.textContent?.trim() || input.value)
           : input.value;
         await invoke(trigger, { ...input, value });
       }
