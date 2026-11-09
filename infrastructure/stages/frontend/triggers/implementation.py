@@ -152,6 +152,23 @@ SQL, designs and compiler wiring remain references. Related API handlers and hel
 are supplied writable for integration fixes; backend tests remain read-only. Compilation,
 functional smoke regressions and the final build accept the requirement implementation. Use their feedback to repair code
 without weakening tests or hardcoding fixture values.
+
+A click target that navigates or changes state must be a button element. The host
+preventDefault()s a click whose source has a registered trigger, so an anchor carrying
+both an href and a trigger never follows the link: the browser stays on the page. When a
+designed link becomes a trigger source, render a button and navigate from the handler
+with context.navigate(pageId, params). Do not keep the designed href as a fallback; a
+stale href on an element that acts leaves it ambiguous to a role-based locator that
+expects a button.
+
+A page-entry trigger that loads persisted values must not overwrite what the user has
+already typed. The request is asynchronous, so a slow response can arrive after the
+first keystroke and restore the values the page was opened with; the visible fields
+then disagree with the submitted body. Capture the target variables before the request
+and write each one only if it still holds its captured value. Resolve a route parameter
+by its literal value first: the URL carries the encoded title, not a slug, and
+converting hyphens back to spaces before the first lookup costs a failing request and a
+list-all fallback on every mount.
 """
 
 

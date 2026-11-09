@@ -1,0 +1,70 @@
+import unittest
+
+from infrastructure.stages.frontend.ui.design import LandmarkError, apply_proposal, landmark_issues
+
+
+class Tree:
+    """Minimal tree stand-in: apply_proposal only reads requirement and step identities."""
+    requirements = ['REQ-1']
+    steps = ['STEP-1']
+
+
+def design(elements, pages=None):
+    return {'pages': pages or {'detail': {'root': 'root', 'route': '/books/:bookTitle'}},
+            'elements': elements, 'bindings': {'book.title': {'initial': 'Book'}},
+            'requirements': {}, 'steps': {}}
+
+
+def proposal(elements):
+    return {'bindings': {'book.title': {'initial': 'Book'}}, 'elements': elements,
+            'pages': {'detail': {'root': 'root', 'route': '/books/:bookTitle'}},
+            'requirement_ui': [], 'step_ui': {}}
+
+
+ROOT = {'root': {'type': 'page', 'parent': None, 'data': []}}
+
+
+class LandmarkTest(unittest.TestCase):
+    def test_two_level_1_headings_with_one_text_are_rejected(self):
+        elements = ROOT | {
+            'card-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                             'prop': {'text': '{title}', 'level': 1}},
+            'main-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                             'prop': {'text': '{title}', 'level': 1}}}
+        self.assertEqual(landmark_issues(design(elements)),
+                         {'detail': {'duplicate_level_1_headings': ['{title}']}})
+
+    def test_same_title_at_two_levels_is_accepted(self):
+        elements = ROOT | {
+            'document-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                                 'prop': {'text': '{title}', 'level': 1}},
+            'card-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                             'prop': {'text': '{title}', 'level': 2}}}
+        self.assertEqual(landmark_issues(design(elements)), {})
+
+    def test_repeated_section_headings_are_not_page_identity(self):
+        elements = ROOT | {
+            'actions': {'type': 'heading', 'parent': 'root', 'prop': {'text': 'Actions', 'level': 2}},
+            'details': {'type': 'heading', 'parent': 'root', 'prop': {'text': 'Actions', 'level': 2}}}
+        self.assertEqual(landmark_issues(design(elements)), {})
+
+    def test_distinct_level_1_headings_on_one_page_are_accepted(self):
+        elements = ROOT | {
+            'brand': {'type': 'heading', 'parent': 'root', 'prop': {'text': 'BookStack Demo', 'level': 1}},
+            'document-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                                 'prop': {'text': '{title}', 'level': 1}}}
+        self.assertEqual(landmark_issues(design(elements)), {})
+
+    def test_apply_proposal_rejects_the_duplicate_heading_design(self):
+        elements = ROOT | {
+            'card-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                             'prop': {'text': '{title}', 'level': 1}},
+            'main-heading': {'type': 'heading', 'parent': 'root', 'data': ['book.title'],
+                             'prop': {'text': '{title}', 'level': 1}}}
+        with self.assertRaises(LandmarkError) as raised:
+            apply_proposal(design(ROOT), proposal(elements), 'REQ-1', Tree())
+        self.assertIn('repair', raised.exception.feedback)
+
+
+if __name__ == '__main__':
+    unittest.main()

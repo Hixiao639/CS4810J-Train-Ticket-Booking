@@ -1,0 +1,150 @@
+"""Score a generated application with the benchmark's own acceptance tests.
+
+The platform publishes each task's acceptance suite at
+`/api/requirements/<task>/tests?catalog=competition`, unauthenticated. Stage 12
+instead writes its own Playwright suite from the requirement text, so a green local
+run says nothing about the platform score: the two suites locate elements by
+different names and cover different behavior. This script copies the official suite
+into the generated application and runs it against the real backend and frontend,
+which is the only local check that predicts the platform result.
+
+The official suite is read-only input. Do not edit it to make a run pass; a failure
+is evidence about the generated application.
+
+Usage:
+    python scripts/run_official_tests.py outputs/<run> --task arc-bench-lite--bookstack
+    python scripts/run_official_tests.py outputs/<run> --task arc-bench-lite--bookstack --suite ./saved.json
+"""
+
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+from urllib.request import urlopen
+
+API = "https://arc-bench.com/api/requirements/{task}/tests?catalog={catalog}"
+CONFIG = "playwright.official.config.ts"
+RUNNER = "frontend/scripts/run-official-tests.mjs"
+CONFIG_SOURCE = """import { defineConfig } from "@playwright/test";
+const frontendPort = process.env.ARC_E2E_FRONTEND_PORT;
+const backendPort = process.env.ARC_E2E_BACKEND_PORT;
+const database = process.env.ARC_E2E_DB_FILE;
+if (!frontendPort || !backendPort || !database) throw new Error("Run through run-official-tests.mjs");
+export default defineConfig({
+  testDir: "./tests/official", outputDir: "../test-results/official", workers: 1,
+  fullyParallel: false, retries: 0, forbidOnly: true,
+  timeout: 30000, expect: { timeout: 5000 },
+  reporter: [["list"], ["json", { outputFile: "../test-results/official/report.json" }]],
+  use: { baseURL: `http://127.0.0.1:${frontendPort}`, browserName: "chromium", headless: true,
+    trace: "retain-on-failure", screenshot: "only-on-failure" },
+  webServer: [
+    { command: "node --import tsx ../backend/src/server.ts",
+      url: `http://127.0.0.1:${backendPort}/api/health`, reuseExistingServer: false, timeout: 600000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
+      env: { PORT: backendPort, DATABASE_URL: database } },
+    { command: `node ../node_modules/vite/bin/vite.js --config vite.e2e.config.ts --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      url: `http://127.0.0.1:${frontendPort}`, reuseExistingServer: false, timeout: 600000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
+      env: { ARC_BACKEND_URL: `http://127.0.0.1:${backendPort}` } },
+  ],
+});
+"""
+RUNNER_SOURCE = """// Every invocation owns a new database, as stage 12 does; no persisted data is reused.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "node:net";
+import { spawnSync } from "node:child_process";
+const root = fileURLToPath(new URL("../../", import.meta.url));
+async function freePort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  const port = server.address().port;
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
+const directory = mkdtempSync(join(tmpdir(), "arc-official-"));
+try {
+  const backend = await freePort();
+  let frontend = await freePort();
+  while (frontend === backend) frontend = await freePort();
+  const result = spawnSync(process.execPath, ["node_modules/@playwright/test/cli.js", "test",
+    "--config", "frontend/playwright.official.config.ts", ...process.argv.slice(2)],
+    { cwd: root, stdio: "inherit", env: { ...process.env, ARC_E2E_BACKEND_PORT: String(backend),
+      ARC_E2E_FRONTEND_PORT: String(frontend), ARC_E2E_DB_FILE: join(directory, "app.db") } });
+  process.exitCode = result.status ?? 1;
+} finally { rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }
+"""
+
+
+def fetch(task, catalog, destination):
+    """Download the official suite once and keep it, so reruns do not depend on the network."""
+    with urlopen(API.format(task=task, catalog=catalog), timeout=60) as response:
+        payload = json.load(response)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(payload, ensure_ascii=False, indent=1))
+    return payload
+
+
+def install(output, payload):
+    """Write the suite and a dedicated config so the stage's own suite stays untouched."""
+    directory = output / "frontend/tests/official"
+    shutil.rmtree(directory, ignore_errors=True)
+    directory.mkdir(parents=True)
+    for entry in payload["files"]:
+        (directory / entry["path"]).write_text(entry["content"])
+    (output / "frontend" / CONFIG).write_text(CONFIG_SOURCE)
+    runner = output / RUNNER
+    runner.parent.mkdir(parents=True, exist_ok=True)
+    runner.write_text(RUNNER_SOURCE)
+    return directory
+
+
+def summarize(report):
+    """Report passed/failed counts per spec file, matching the platform's per-requirement view."""
+    rows = []
+    def visit(suite):
+        for spec in suite.get("specs", []):
+            status = spec["tests"][0]["results"][-1]["status"] if spec.get("tests") else "skipped"
+            rows.append((spec.get("file", suite.get("file", "")), spec.get("title", ""), status))
+        for child in suite.get("suites", []):
+            visit(child)
+    for suite in report.get("suites", []):
+        visit(suite)
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("output", type=Path, help="Generated application directory (the one holding package.json)")
+    parser.add_argument("--task", default="arc-bench-lite--bookstack")
+    parser.add_argument("--catalog", default="competition")
+    parser.add_argument("--suite", type=Path, help="Saved suite JSON; downloads when omitted")
+    parser.add_argument("--refresh", action="store_true", help="Re-download even when a saved suite exists")
+    args = parser.parse_args()
+
+    output = args.output.resolve()
+    if not (output / "package.json").is_file():
+        sys.exit(f"{output} is not a generated application: package.json is missing")
+    saved = args.suite or Path(__file__).resolve().parent.parent / f"input/official/{args.task}.tests.json"
+    payload = fetch(args.task, args.catalog, saved) if args.refresh or not saved.is_file() else json.loads(saved.read_text())
+    install(output, payload)
+
+    result = subprocess.run(["node", RUNNER], cwd=output)
+    report_path = output / "test-results/official/report.json"
+    if not report_path.is_file():
+        sys.exit(result.returncode or 1)
+    rows = summarize(json.loads(report_path.read_text()))
+    passed = sum(1 for row in rows if row[2] == "passed")
+    for path, title, status in rows:
+        print(f"{'PASS' if status == 'passed' else 'FAIL'}  {path}  {title}")
+    print(f"\n{passed}/{len(rows)} official acceptance tests passed")
+    sys.exit(0 if passed == len(rows) else 1)
+
+
+if __name__ == "__main__":
+    main()

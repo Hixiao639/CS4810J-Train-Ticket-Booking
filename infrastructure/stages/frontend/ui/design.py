@@ -75,6 +75,17 @@ The host synchronizes native input/change values for user_write bindings. UI has
 DB obligations or DB field-mapping model. Preserve visible labels in their original
 language. Images describe layout and style, not hidden business logic.
 
+ROLE AND NAME
+Automated acceptance tests locate elements by role and accessible name, so the role a
+record implies is part of the contract. An action that changes state or opens another
+page of the application is a button; use link only for a destination outside the
+application's own pages, and never put an interpolated href on an element that also
+needs to act. Give an input the label the requirement text names for it (Name,
+Description, Tags), not a qualified variant such as "Book Tags": the qualifier belongs
+to the surrounding container, and the label is matched exactly. A placeholder that
+repeats the label helps nothing and is not a substitute for it. Design one level-1
+heading per page; a card heading that repeats the page title is level 2 or omitted.
+
 The complete example below demonstrates the final response, not an intermediate page
 summary. Replace its IDs, labels and state with the current requirement's evidence.
 """
@@ -171,6 +182,41 @@ class DisplayTestError(ValueError):
                 "item it is a field of the current record ({title}, never {item.title}); elsewhere it is the "
                 "last segment of a scalar variable in the element's own data. To show each record of an "
                 "array, put an item element under the list and template its children with field names."}
+
+
+class LandmarkError(ValueError):
+    """Accessible roles are part of the contract a test sees; duplicates break strict locators."""
+    def __init__(self, issues):
+        super().__init__(f"Ambiguous page landmarks or headings: {issues}")
+        self.feedback = {"landmark_issues": issues,
+            "repair": "A page needs one heading per text and level, and one navigation container. Do not "
+                "design a second heading with the same text at the same level on one page: a test that "
+                "matches a heading by role and name fails when two elements match. Do not put the main "
+                "navigation links into a second container that the generator renders as a navigation "
+                "landmark, such as a breadcrumb bar; keep the section links in the main navigation only."}
+
+
+def landmark_issues(design: dict) -> dict:
+    """Report pages that design a second level-1 heading.
+
+    A page has one document title. When two level-1 headings carry the same template,
+    the rendered page exposes two elements with the same role and name, so a strict
+    locator on either one matches both and every assertion on it fails. Lower levels
+    are not counted: repeated section headings do not share the document's identity.
+    """
+    issues = {}
+    for pid in design["pages"]:
+        counts = {}
+        for node in page_elements(design, pid).values():
+            if node.get("type") != "heading" or node.get("prop", {}).get("level") != 1:
+                continue
+            name = node.get("prop", {}).get("text")
+            if isinstance(name, str):
+                counts[name] = counts.get(name, 0) + 1
+        duplicated = [name for name, count in counts.items() if count > 1]
+        if duplicated:
+            issues[pid] = {"duplicate_level_1_headings": duplicated}
+    return issues
 
 
 def binding_key(name: str) -> str:
@@ -284,6 +330,9 @@ def apply_proposal(design, proposal, rid, tree):
     rules = visibility_issues(updated)
     if rules:
         raise VisibilityRuleError(rules)
+    landmarks = landmark_issues(updated)
+    if landmarks:
+        raise LandmarkError(landmarks)
     issues = route_binding_issues(updated)
     if issues:
         raise RouteBindingError(issues)
