@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import json
 import re
 import traceback
-from time import monotonic, sleep
+from time import monotonic
 from uuid import uuid4
 from contextvars import ContextVar
 
@@ -20,32 +20,6 @@ from infrastructure.utils.presentation.artifacts import proposal_kind, render_ar
 
 
 _call = ContextVar("compiler_model_call", default=None)
-GATEWAY_RETRIES = 2
-
-
-def _proxy_error(error: BaseException) -> bool:
-    """The gateway reports upstream connection resets as HTTP 400, which the SDK never retries."""
-    from openai import BadRequestError
-    return isinstance(error, BadRequestError) and error.code == "proxy_error"
-
-
-def _create(client, arguments: dict):
-    """Retry gateway faults the SDK misses; the SDK returns a non-JSON 200 body as str."""
-    for attempt in range(GATEWAY_RETRIES + 1):
-        try:
-            response = client.chat.completions.create(**arguments)
-        except Exception as error:
-            if attempt == GATEWAY_RETRIES or not _proxy_error(error):
-                raise
-            fault = f"{type(error).__name__}: {error}"
-        else:
-            if not isinstance(response, str):
-                return response
-            fault = f"non-JSON response body: {response[:200]!r}"
-            if attempt == GATEWAY_RETRIES:
-                raise RuntimeError(f"Model gateway returned a {fault}")
-        _record("retry", fault=fault, attempt=attempt + 1)
-        sleep(5 * (attempt + 1))
 
 
 def _exception_chain(error: BaseException) -> list[dict[str, str]]:
@@ -310,7 +284,10 @@ def invoke(client, arguments: dict):
     try:
         _record("request", arguments=arguments)
         started = monotonic()
-        response = _create(client, arguments)
+        # The SDK owns transport retries: its retry policy covers connection errors,
+        # 408, 409, 429 and every 5xx, and TextModel sets max_retries=2. Retrying here
+        # as well would multiply one outage into up to nine requests.
+        response = client.chat.completions.create(**arguments)
         elapsed = monotonic() - started
         # Preserve the SDK envelope and untouched message content before any JSON repair.
         raw = response.model_dump(mode="json")

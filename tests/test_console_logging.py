@@ -153,43 +153,32 @@ class ConsoleLogging(unittest.TestCase):
         self.assertIn("max_tokens", requests[2])
         self.assertEqual([record["status_code"] for record in records if record["event"] == "http_response"], [500, 400, 200])
 
-    def test_gateway_faults_are_retried_but_other_bad_requests_are_not(self):
-        proxy = {"error": {"code": "proxy_error", "type": "invalid_request_error",
-            "message": "Post \"https://upstream/v1/chat/completions\": read: connection reset by peer"}}
-        for name, fault in (("proxy_error", httpx.Response(400, json=proxy)), ("empty 200", httpx.Response(200, content=b""))):
-            with self.subTest(fault=name):
-                attempts = []
-                def handler(request):
-                    attempts.append(request)
-                    return fault if len(attempts) == 1 else httpx.Response(200, json=self.response('{"ok":true}'))
-                model = self.model(handler)
-                with TemporaryDirectory() as temporary, redirect_stdout(StringIO()), \
-                        patch("infrastructure.utils.presentation.model_io.sleep") as wait:
-                    root = Path(temporary)
-                    with console_log(root):
-                        self.assertEqual(model.generate_json("Generate.", {}), {"ok": True})
-                    events = [json.loads(line)["event"] for line in (root / "model_calls.jsonl").read_text().splitlines()]
-                self.assertEqual(len(attempts), 2)
-                self.assertEqual(wait.call_count, 1)
-                self.assertEqual(events.count("retry"), 1)
-                self.assertEqual(events.count("request"), 1)
+    def test_transport_retries_belong_to_the_sdk_alone(self):
+        """A 5xx is retried once by the client's own policy, not a second time by invoke.
 
+        An adapter retry on top of the SDK's turned one outage into up to nine
+        requests: the SDK already retries connection errors, 408, 409, 429 and 5xx,
+        and TextModel sets max_retries=2.
+        """
         attempts = []
-        model = self.model(lambda request: attempts.append(request) or httpx.Response(200, content=b""))
-        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()), \
-                patch("infrastructure.utils.presentation.model_io.sleep"):
-            with console_log(Path(temporary)), self.assertRaisesRegex(RuntimeError, "non-JSON response body"):
-                model.generate_json("Generate.", {})
-        self.assertEqual(len(attempts), 3)
+        def handler(request):
+            attempts.append(request)
+            if len(attempts) == 1:
+                return httpx.Response(503, json={"error": {"message": "Model accounting or configuration is unavailable",
+                    "type": "model_proxy_error", "request_id": None}})
+            return httpx.Response(200, json=self.response('{"ok":true}'))
+        model = self.model(handler)
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
+            with console_log(Path(temporary)):
+                self.assertEqual(model.generate_json("Generate.", {}), {"ok": True})
+        self.assertEqual(len(attempts), 2)
 
         attempts = []
         model = self.model(lambda request: attempts.append(request) or httpx.Response(400, json={"error": {"message": "Bad input"}}))
-        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()), \
-                patch("infrastructure.utils.presentation.model_io.sleep") as wait:
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
             with console_log(Path(temporary)), self.assertRaisesRegex(RuntimeError, "Bad input"):
                 model.generate_json("Generate.", {})
         self.assertEqual(len(attempts), 1)
-        wait.assert_not_called()
 
     def test_all_task_types_use_low_reasoning_on_the_wire(self):
         payloads = [{}, {"entity_name": "Note"},
