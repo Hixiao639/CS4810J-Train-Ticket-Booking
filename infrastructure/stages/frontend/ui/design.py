@@ -86,6 +86,14 @@ to the surrounding container, and the label is matched exactly. A placeholder th
 repeats the label helps nothing and is not a substitute for it. Design one level-1
 heading per page; a card heading that repeats the page title is level 2 or omitted.
 
+NAVIGATION AND EMPTINESS
+An acceptance test asserts that a named region is visible, and an element with no
+content has no box: a list region designed with an empty default fixture must still
+occupy layout space, so the page keeps a visible area for it rather than collapsing to
+zero height when the collection is empty. The generated page must reserve that space
+instead of letting the region disappear. It must also expose the designed label, since
+the region is located by its name.
+
 The complete example below demonstrates the final response, not an intermediate page
 summary. Replace its IDs, labels and state with the current requirement's evidence.
 """

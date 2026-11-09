@@ -34,6 +34,10 @@ array record (render one item per record); elsewhere it is the scalar variable i
 element's data whose name ends with that segment. Render the value, not the braces.
 A designed visible container or alert may have empty fixture content. Preserve a
 visible layout area (for example min-height) without inventing error text or data.
+This is not optional for a list region: a region whose collection is empty has no
+content box, so the element is present in the DOM yet has zero height and fails a
+visibility assertion. Give every list region a reserved minimum height so it stays
+visible when nothing is listed.
 
 Use defaultValue/defaultChecked for native editable controls. The host captures native
 input/change events for user_write bindings: checkbox values become booleans and other
