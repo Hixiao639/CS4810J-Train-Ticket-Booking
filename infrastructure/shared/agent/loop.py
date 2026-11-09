@@ -3,7 +3,6 @@
 import json
 import re
 
-from infrastructure.shared.models.budget import BudgetExceeded
 from infrastructure.shared.models.text import TruncatedOutput
 from infrastructure.shared.agent.files import FileWorkspace
 from infrastructure.shared.agent.protocol import FILE_EDIT_RULES
@@ -54,7 +53,7 @@ def salvage_truncated(error: TruncatedOutput, files: FileWorkspace) -> dict:
 
 
 def check_signature(feedback) -> tuple:
-    """Identify a browser check result across rounds; empty when no Playwright report was reached."""
+    """Identify a check result across rounds; empty only when no failure was reported."""
     checks = feedback.get("checks", {}) if isinstance(feedback, dict) else {}
     report = checks.get("e2e") if isinstance(checks.get("e2e"), dict) else checks
     clean = lambda text: re.sub(r"\x1b\[[0-9;]*m", "", text)
@@ -63,13 +62,23 @@ def check_signature(feedback) -> tuple:
         return failures
     errors = [error.get("message", "") if isinstance(error, dict) else str(error)
         for error in report.get("errors", [])]
-    if not errors:
-        return ()
-    # Global errors (webServer did not start) carry no test failures; the crash
-    # output is their cause. Ports, timings and Vite's hashed temp config names
-    # change per run, so mask digit-bearing hex runs.
-    return ("errors", *(re.sub(r"[0-9a-f]*\d[0-9a-f]*", "#", clean(text)).strip()
-        for text in [*errors, report.get("stderr", "")]))
+    if errors:
+        # Global errors (webServer did not start) carry no test failures; the crash
+        # output is their cause. Ports, timings and Vite's hashed temp config names
+        # change per run, so mask digit-bearing hex runs.
+        return ("errors", *(re.sub(r"[0-9a-f]*\d[0-9a-f]*", "#", clean(text)).strip()
+            for text in [*errors, report.get("stderr", "")]))
+    # Rejections raised before any browser report reached us — a write to a path
+    # outside the task's writable set, an unrequested or stale file, a response that
+    # could not be read — repeat verbatim while the model resends the same batch.
+    # Without a signature here they consumed every remaining round, because only
+    # Playwright failures were compared. Mask numbers so a per-round identifier in
+    # the message does not read as a changed cause.
+    message = feedback.get("error") if isinstance(feedback, dict) else None
+    if isinstance(message, str) and message.strip():
+        return ("response", *(re.sub(r"\d+", "#", clean(line)).strip()
+            for line in message.strip().splitlines() if line.strip()))
+    return ()
 
 
 class AgentExhausted(ValueError):
@@ -115,8 +124,6 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
             console.show(f"{label} | Edit round {turn}/{max_turns}",
                 str([edit["path"] for edit in response["edits"]]))
             return {"turns": turn, "checks": gate()}
-        except BudgetExceeded:
-            raise
         except (*RESPONSE_ERRORS, RuntimeError) as error:
             message = str(error)
             console.show(f"{label} | Repair feedback", message)
@@ -124,7 +131,10 @@ def run_file_agent(model, instructions: str, task: dict, files: FileWorkspace, g
                 else salvage_truncated(error, files) if isinstance(error, TruncatedOutput)
                 else response_feedback(error, response))
             feedback = [feedback_filter(rejected) if feedback_filter else rejected]
-            signature = check_signature(getattr(error, "feedback", {}))
+            # Compare what the model was told, not the exception's own attribute: a plain
+            # rejection such as a write outside the writable set carries none, and an
+            # empty signature meant those rounds were never compared at all.
+            signature = check_signature(rejected)
             if signature:
                 repeated = repeated + 1 if signature == previous_failure else 1
                 previous_failure = signature

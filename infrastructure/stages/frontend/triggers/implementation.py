@@ -14,7 +14,9 @@ from infrastructure.stages.frontend.triggers.e2e_runtime import FIXTURE, prepare
 from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path, unsatisfiable_assertions
 from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths
 from infrastructure.stages.frontend.ui.runtime import prepare_frontend
-from infrastructure.stages.frontend.ui.testing import require_green
+from infrastructure.stages.frontend.ui.testing import FrontendChecks, require_green, test_path as ui_test_path
+from infrastructure.stages.frontend.ui.implementation import implement_page
+from infrastructure.stages.frontend.ui.design import owners
 from infrastructure.stages.backend.testing import BackendChecks, require_green as require_backend_green
 from infrastructure.stages.backend.context import related_schema
 from infrastructure.stages.frontend.triggers.design import api_ids, trigger_obligations, relevant_pages
@@ -153,6 +155,50 @@ without weakening tests or hardcoding fixture values.
 """
 
 
+def restore_missing_pages(output, ui, model, console, contexts, max_turns):
+    """Bring back pages whose implementation task failed and restored the baseline.
+
+    A page that fails in step 10 is rolled back: its source is deleted and its path
+    is dropped from .arc/implementation_paths.json. Step 10 has finished by now, so
+    nothing would recreate it. Every requirement that navigates to that page then
+    fails on its own missing root element, and the stage-owned writable set for a
+    requirement contains only pages with a registered path — the model cannot write
+    an unregistered file, so it repeats "File is not writable" until the rounds end.
+
+    The page's own existence suite is compiler-owned and regenerated here, so the
+    step 10 page task can be rerun as a target rather than approximated from the
+    trigger side. A page that still cannot be implemented keeps its failure entry
+    and the run continues: an unmet requirement is a quality result, not a crash.
+    """
+    restored, failures = [], []
+    for pid in ui.get("pages", {}):
+        relative = selected_path(output, "page", pid)
+        if relative is not None and (output / relative).is_file():
+            continue
+        entry = {"status": "IMPLEMENTING", "requirements": owners(ui, pid)}
+        console.show("E2E preparation | Missing page " + pid,
+            "Step 10 rolled this page back, so requirements that navigate to it cannot pass. "
+            "Reimplement it from its design before the requirement loop starts.")
+        try:
+            implement_page(output, ui, model, console, pid, max_turns=max_turns,
+                selection=SourceFiles(output, ui), requirement_contexts=contexts,
+                label="E2E preparation | Restore page " + pid, entry=entry,
+                task_label="12 / restore page / " + pid)
+            restored.append(pid)
+        except Exception as error:
+            # The page task reports acceptance failures through the entry, so reaching
+            # here means an unreadable response or a check that could not run. Neither
+            # is a reason to abandon the requirements that do not need this page.
+            entry["status"] = "FAILED"
+            failures.append({"page": pid, "error": str(error)})
+            console.show("E2E preparation | Page " + pid + " | FAILED; continuing", str(error))
+    if restored or failures:
+        console.show("E2E preparation | Pages",
+            "Restored: " + (", ".join(restored) or "none")
+            + "\nUnavailable: " + (", ".join(item["page"] for item in failures) or "none"))
+    return {"restored": restored, "failures": failures}
+
+
 def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts,
         model, console, report, max_turns=10, max_tests=2, reuse_tests=False):
     """Implement design one requirement at a time through real-app E2E TDD.
@@ -173,6 +219,7 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
     backend_selection = SourceFiles(output, root="backend/src", tests_root="backend/tests")
     report["status"] = "IMPLEMENTING"
     save_json(arc_dir / "frontend_e2e.json", report)
+    restore_missing_pages(output, ui, model, console, contexts, max_turns)
     for number, rid in enumerate(tree.leaves, 1):
         tids = set(design["requirements"][rid])
         steps = tree.own_steps[rid]

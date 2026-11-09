@@ -245,5 +245,111 @@ class ImplementationRecovery(unittest.TestCase):
             checks.build.assert_called_once()
 
 
+    def test_missing_page_is_reimplemented_before_requirements_need_it(self):
+        """A page rolled back in step 10 has no registered path, so step 12 cannot edit it."""
+        from test_frontend_flow import frontend_fixture
+        from infrastructure.stages.frontend.triggers import implementation
+        _, tree, ui, design, backend, _ = frontend_fixture()
+        for aid, api in backend['apis'].items():
+            api['signature'] = {'method': 'POST', 'path': '/api/' + aid, 'name': aid}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initialize_project(root)
+            implemented = []
+            green = {'returncode': 0, 'passed': 1, 'failed': 0, 'output': 'passed'}
+            compiled = {'returncode': 0, 'output': 'compiled'}
+            def run(model, instructions, task, files, gate, max_turns, console, label, **kwargs):
+                if 'page' in task:
+                    pid = task['page']['id']
+                    path = f'frontend/src/pages/{pid}.tsx'
+                    files.apply({'edits': [{'path': path, 'content': 'page'}]})
+                    implemented.append(pid)
+                    return {'turns': 1, 'checks': {'typecheck': compiled,
+                        'tests': {'returncode': 0, 'passed': 1, 'failed': 0, 'output': 'passed'}}}
+                if 'implementation_paths' in task:
+                    for path in task['implementation_paths'].values():
+                        save_text(root / path, 'accepted')
+                    return {'turns': 1, 'checks': {'typecheck': compiled, 'e2e': green}}
+                remember_path(root, 'e2e_test', task['requirement']['id'],
+                    f"frontend/tests/e2e/{task['requirement']['id']}.spec.ts")
+                save_text(root / f"frontend/tests/e2e/{task['requirement']['id']}.spec.ts", 'assertions')
+                return {'turns': 1, 'checks': {'typecheck': compiled,
+                    'behavior': green, 'status': 'GREEN'}}
+            red = {'returncode': 1, 'passed': 0, 'failed': 1, 'output': 'assertion failure',
+                'errors': [], 'skipped': 0, 'flaky': 0, 'failures': ['Error: expect(locator).toBeVisible()']}
+            checks, api_checks = Mock(), Mock()
+            checks.typecheck.return_value = compiled
+            # A page's own existence suite is RED until its component is written, which is
+            # the state a rolled-back page is in: no source and no registered path.
+            checks.tests.side_effect = lambda files: green if all(
+                (root / f'frontend/src/pages/{Path(f).stem}.tsx').is_file() for f in files) else red
+            checks.build.return_value = compiled
+            api_checks.typecheck.return_value = compiled
+            api_checks.tests.return_value = {'returncode': 0, 'tests': 0, 'pass': 0, 'fail': 0}
+            with patch.object(implementation, 'install_dependencies'), \
+                    patch.object(implementation, 'run_file_agent', side_effect=run), \
+                    patch.object(implementation, 'E2EChecks', return_value=checks), \
+                    patch.object(ui_implementation, 'run_file_agent', side_effect=run), \
+                    patch.object(ui_implementation, 'FrontendChecks', return_value=checks), \
+                    patch.object(implementation, 'BackendChecks', return_value=api_checks):
+                report = implementation.run_trigger_tdd(root / '.arc', tree, {'entities': {}}, backend,
+                    ui, design, {}, {rid: {'id': rid} for rid in tree.leaves}, Mock(), Mock(),
+                    {'requirements': {}}, max_turns=1)
+            # Step 10 never ran here, so every designed page is missing and each one is
+            # rebuilt through its own existence suite before any requirement is attempted.
+            self.assertEqual(sorted(implemented), sorted(ui['pages']))
+            self.assertEqual(report['status'], 'COMPLETED_WITH_FAILURES')
+            self.assertEqual(report['requirements']['REQ-C']['status'], 'GREEN')
+
+    def test_unrestorable_page_keeps_its_failure_and_later_requirements_run(self):
+        """A page that cannot be rebuilt must not abort the requirement loop."""
+        from test_frontend_flow import frontend_fixture
+        from infrastructure.stages.frontend.triggers import implementation
+        _, tree, ui, design, backend, _ = frontend_fixture()
+        for aid, api in backend['apis'].items():
+            api['signature'] = {'method': 'POST', 'path': '/api/' + aid, 'name': aid}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initialize_project(root)
+            attempted = []
+            green = {'returncode': 0, 'passed': 1, 'failed': 0, 'output': 'passed'}
+            compiled = {'returncode': 0, 'output': 'compiled'}
+            def run(model, instructions, task, files, gate, max_turns, console, label, **kwargs):
+                if 'page' in task:
+                    attempted.append(task['page']['id'])
+                    raise RuntimeError('Model response could not be read')
+                if 'implementation_paths' in task:
+                    for path in task['implementation_paths'].values():
+                        save_text(root / path, 'accepted')
+                    return {'turns': 1, 'checks': {'typecheck': compiled, 'e2e': green}}
+                remember_path(root, 'e2e_test', task['requirement']['id'],
+                    f"frontend/tests/e2e/{task['requirement']['id']}.spec.ts")
+                save_text(root / f"frontend/tests/e2e/{task['requirement']['id']}.spec.ts", 'assertions')
+                return {'turns': 1, 'checks': {'typecheck': compiled,
+                    'behavior': green, 'status': 'GREEN'}}
+            red = {'returncode': 1, 'passed': 0, 'failed': 1, 'output': 'assertion failure',
+                'errors': [], 'skipped': 0, 'flaky': 0, 'failures': ['Error: expect(locator).toBeVisible()']}
+            checks, api_checks = Mock(), Mock()
+            checks.typecheck.return_value = compiled
+            # A page's own existence suite is RED until its component is written, which is
+            # the state a rolled-back page is in: no source and no registered path.
+            checks.tests.side_effect = lambda files: green if all(
+                (root / f'frontend/src/pages/{Path(f).stem}.tsx').is_file() for f in files) else red
+            checks.build.return_value = compiled
+            api_checks.typecheck.return_value = compiled
+            api_checks.tests.return_value = {'returncode': 0, 'tests': 0, 'pass': 0, 'fail': 0}
+            with patch.object(implementation, 'install_dependencies'), \
+                    patch.object(implementation, 'run_file_agent', side_effect=run), \
+                    patch.object(implementation, 'E2EChecks', return_value=checks), \
+                    patch.object(ui_implementation, 'run_file_agent', side_effect=run), \
+                    patch.object(ui_implementation, 'FrontendChecks', return_value=checks), \
+                    patch.object(implementation, 'BackendChecks', return_value=api_checks):
+                report = implementation.run_trigger_tdd(root / '.arc', tree, {'entities': {}}, backend,
+                    ui, design, {}, {rid: {'id': rid} for rid in tree.leaves}, Mock(), Mock(),
+                    {'requirements': {}}, max_turns=1)
+            self.assertEqual(sorted(attempted), sorted(ui['pages']))
+            self.assertIn(report['status'], {'FAILED', 'COMPLETED_WITH_FAILURES'})
+
+
 if __name__ == '__main__':
     unittest.main()

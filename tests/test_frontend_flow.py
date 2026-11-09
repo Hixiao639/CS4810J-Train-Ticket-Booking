@@ -701,5 +701,20 @@ class FrontendFlow(unittest.TestCase):
         with self.assertRaises(ValueError): test_run_status(report)
 
 
+    def test_select_options_name_the_visible_label_not_the_design_record(self):
+        """A designed option is {label, value}; Playwright's `name` takes a string or RegExp."""
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        design = {"pages": {"books": {"route": "/books", "root": "UI-BOOKS", "images": [], "fixtures": {"default": {}}}},
+            "elements": {"UI-BOOKS": node("page", None),
+                "UI-SORT": node("select", "UI-BOOKS", ["books.sort"], ["user_write"], label="Sort",
+                    options=[{"label": "Name", "value": "name"}, {"label": "Created", "value": "created"}])},
+            "bindings": {"books.sort": binding("string", "name", "Active sort order")},
+            "requirements": {"REQ-A": ["UI-BOOKS", "UI-SORT"]}, "steps": {}}
+        suite = existence_suite(design, "books")
+        self.assertIn('.getByRole("option", { name: "Name", exact: true })', suite)
+        self.assertIn('.getByRole("option", { name: "Created", exact: true })', suite)
+        self.assertNotIn('{"label"', suite)
+
+
 if __name__ == "__main__":
     unittest.main()

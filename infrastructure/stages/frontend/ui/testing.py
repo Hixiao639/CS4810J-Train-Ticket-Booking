@@ -114,7 +114,11 @@ def existence_suite(design: dict, pid: str) -> str:
                             lines.append(f'  await expect({locator}).toHaveAttribute("type", {json.dumps(input_type)});')
                     if kind == "select":
                         for option in prop.get("options", []):
-                            lines.append(f'  await expect({locator}.getByRole("option", {{ name: {json.dumps(option)}, exact: true }})).toHaveCount(1);')
+                            # The design stores {label, value}; a bare string is a value
+                            # whose visible text is the same. Playwright's `name` accepts
+                            # a string or RegExp only, so pass the resolved label.
+                            label = option.get("label", option.get("value")) if isinstance(option, dict) else option
+                            lines.append(f'  await expect({locator}.getByRole("option", {{ name: {json.dumps(str(label))}, exact: true }})).toHaveCount(1);')
                     if node.get("data"):
                         initial = values[node["data"][0]]
                         if kind == "checkbox" and isinstance(initial, bool):

@@ -293,9 +293,6 @@ def show_call_totals():
 
 def invoke(client, arguments: dict):
     """Audit one SDK call and show a static waiting message until it returns."""
-    from infrastructure.shared.models.budget import current_budget
-    budget = current_budget()
-    budget.before_call()
     call_id = uuid4().hex
     activity = current_activity()
     session = session_info()
@@ -321,7 +318,6 @@ def invoke(client, arguments: dict):
         waiting.close()
         content = "\n".join(choice.message.content or "" for choice in response.choices)
         usage = raw.get("usage") or {}
-        budget.observe(usage)
         _count_call(usage, elapsed)
         full_detail(f"[MODEL OUTPUT] {label}", _usage_summary(usage) + f"\nRound-trip latency: {elapsed:.2f} s" + ("\n" + content if verbose else ""))
         show_panel(f"[MODEL OUTPUT] {label} | {elapsed:.2f}s",

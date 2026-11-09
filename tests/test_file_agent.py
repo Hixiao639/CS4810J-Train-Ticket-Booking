@@ -21,15 +21,30 @@ class FileAgentTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-    def test_budget_stop_propagates_without_repair_attempts(self):
-        from infrastructure.shared.models.budget import BudgetExceeded
-        workspace=Mock(); workspace.new_file=None
-        model=Mock(); model.generate_json.side_effect=BudgetExceeded('limit reached')
+    def test_repeated_write_rejection_stops_without_waiting_for_a_browser_report(self):
+        """A path outside the writable set repeats verbatim; it must not consume every round."""
+        from infrastructure.shared.agent.loop import AgentExhausted, REPEAT_LIMIT
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        workspace.apply.side_effect=ValueError("File is not writable: frontend/src/books.tsx")
+        model=Mock(); model.generate_json.return_value={"edits":[]}
         gate=Mock()
-        with self.assertRaises(BudgetExceeded):
-            run_file_agent(model,"",{},workspace,gate,10,Mock(),"budget")
-        self.assertEqual(model.generate_json.call_count,1)
+        with self.assertRaises(AgentExhausted) as raised:
+            run_file_agent(model,"",{},workspace,gate,10,Mock(),"not-writable")
+        self.assertEqual(raised.exception.turns,REPEAT_LIMIT)
+        self.assertTrue(raised.exception.stalled)
         gate.assert_not_called()
+
+    def test_a_different_write_rejection_is_allowed_to_continue(self):
+        """A new rejected path is new information, so the task keeps its remaining rounds."""
+        from infrastructure.shared.agent.loop import REPEAT_LIMIT
+        workspace=Mock(); workspace.new_file=None; workspace.task_state.return_value={}; workspace.state.return_value={}
+        workspace.apply.side_effect=[ValueError("File is not writable: frontend/src/a.tsx"),
+            *[ValueError(f"File is not writable: frontend/src/{name}.tsx") for name in ("b", "c")],
+            None]
+        model=Mock(); model.generate_json.return_value={"edits":[]}
+        gate=Mock(return_value={"green": True})
+        result=run_file_agent(model,"",{},workspace,gate,REPEAT_LIMIT+1,Mock(),"varying")
+        self.assertEqual(result["turns"],REPEAT_LIMIT+1)
 
     def test_identical_structured_failures_stop_after_two_calls(self):
         from infrastructure.shared.agent.loop import AgentExhausted
