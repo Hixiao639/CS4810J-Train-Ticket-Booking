@@ -11,7 +11,7 @@ from infrastructure.shared.agent.loop import run_file_agent
 from infrastructure.shared.agent.recovery import implementation_task, final_checks, complete_report
 from infrastructure.shared.project.entrypoints import selected_path
 from infrastructure.stages.frontend.triggers.e2e_runtime import FIXTURE, prepare_e2e
-from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path
+from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path, unsatisfiable_assertions
 from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths
 from infrastructure.stages.frontend.ui.runtime import prepare_frontend
 from infrastructure.stages.frontend.ui.testing import require_green
@@ -85,6 +85,12 @@ assert every DB field, full-table snapshots, exact cookie/hash encodings, genera
 timestamps, decorative text, styling or intermediate loading states. If deletion versus
 soft invalidation is not specified, assert the observable session behavior instead of
 choosing one database strategy. Do not invent wording or storage policies.
+
+Playwright matches a string argument to filter({hasText}) or getByText as a
+case-insensitive substring, not as a whole value. Seed every Given entry with values that
+no other asserted entry contains, and never assert that text X is absent while also
+requiring text that contains X to be visible. When a retained control entry must stay
+visible, give it a value that does not contain the removed entry's value.
 
 Tests still need real assertions and must not be skipped or weakened to pass. During
 test generation, fix test syntax, fixtures or invalid selectors. Missing application
@@ -219,6 +225,15 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                 compiled = generation_checks()
                 if compiled["returncode"]:
                     raise ValueError(compiled["output"])
+                # Reject self-contradicting text expectations while the suite is still
+                # writable. The suite is frozen for implementation, so an absence claim
+                # that a sibling presence claim defeats has no repair the model can make,
+                # and the run ends by blaming the application for an impossible test.
+                contradictions = unsatisfiable_assertions(
+                    (output / relative).read_text(encoding="utf-8-sig") if (output / relative).is_file() else "")
+                if contradictions:
+                    raise ValueError("Correct these unsatisfiable assertions in " + relative + ":\n"
+                        + "\n".join(contradictions))
                 behavior = checks.tests([relative])
                 try:
                     status = test_run_status(behavior)

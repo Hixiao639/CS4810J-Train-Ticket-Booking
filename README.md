@@ -81,6 +81,12 @@ npm start
 
 Open `http://localhost:3000` (or the port you selected).
 
+## Exit codes
+
+`main.py` runs every pass even when an earlier one reports unmet acceptance checks, then exits zero whenever the generated application still builds and can be served. The platform reads a nonzero agent exit as a crash and skips evaluating the generated application, so unmet acceptance tests stay in `.arc/compilation.json` and `.arc/frontend_e2e.json` rather than becoming a process failure.
+
+A failing exit code is reserved for results the platform cannot evaluate: a pass that raised (`FAILED` or `INTERRUPTED`), a recorded `npm run build` failure, or a command-line error. Read the reports to distinguish a crash from a partial result; the exit code alone no longer carries that distinction.
+
 
 ## BookStack evidence and handoff
 
