@@ -155,7 +155,7 @@ without weakening tests or hardcoding fixture values.
 """
 
 
-def restore_missing_pages(output, ui, model, console, contexts, max_turns):
+def restore_missing_pages(output, ui, model, console, contexts, images, max_turns):
     """Bring back pages whose implementation task failed and restored the baseline.
 
     A page that fails in step 10 is rolled back: its source is deleted and its path
@@ -180,11 +180,11 @@ def restore_missing_pages(output, ui, model, console, contexts, max_turns):
             "Step 10 rolled this page back, so requirements that navigate to it cannot pass. "
             "Reimplement it from its design before the requirement loop starts.")
         try:
-            implement_page(output, ui, model, console, pid, max_turns=max_turns,
-                selection=SourceFiles(output, ui), requirement_contexts=contexts,
+            entry = implement_page(output, ui, model, console, pid, max_turns=max_turns,
+                selection=SourceFiles(output, ui), requirement_contexts=contexts, images=images,
+                regenerate_suite=True,
                 label="E2E preparation | Restore page " + pid, entry=entry,
                 task_label="12 / restore page / " + pid)
-            restored.append(pid)
         except Exception as error:
             # The page task reports acceptance failures through the entry, so reaching
             # here means an unreadable response or a check that could not run. Neither
@@ -192,6 +192,13 @@ def restore_missing_pages(output, ui, model, console, contexts, max_turns):
             entry["status"] = "FAILED"
             failures.append({"page": pid, "error": str(error)})
             console.show("E2E preparation | Page " + pid + " | FAILED; continuing", str(error))
+            continue
+        # The task boundary records a rolled-back page as FAILED and does not raise, so
+        # the entry, not the call returning, decides whether the page exists again.
+        if entry.get("status") == "GREEN" and (output / (selected_path(output, "page", pid) or "\0")).is_file():
+            restored.append(pid)
+        else:
+            failures.append({"page": pid, "error": entry.get("error") or "Page was not implemented"})
     if restored or failures:
         console.show("E2E preparation | Pages",
             "Restored: " + (", ".join(restored) or "none")
@@ -219,7 +226,7 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
     backend_selection = SourceFiles(output, root="backend/src", tests_root="backend/tests")
     report["status"] = "IMPLEMENTING"
     save_json(arc_dir / "frontend_e2e.json", report)
-    restore_missing_pages(output, ui, model, console, contexts, max_turns)
+    restore_missing_pages(output, ui, model, console, contexts, images, max_turns)
     for number, rid in enumerate(tree.leaves, 1):
         tids = set(design["requirements"][rid])
         steps = tree.own_steps[rid]

@@ -261,6 +261,10 @@ class ImplementationRecovery(unittest.TestCase):
             def run(model, instructions, task, files, gate, max_turns, console, label, **kwargs):
                 if 'page' in task:
                     pid = task['page']['id']
+                    # The design declares a visual reference for every page; a repair path
+                    # that drops the images map raises KeyError before any edit is applied.
+                    for image in task['page']['images']:
+                        self.assertIn(image, task['visual_references'] or {})
                     path = f'frontend/src/pages/{pid}.tsx'
                     files.apply({'edits': [{'path': path, 'content': 'page'}]})
                     implemented.append(pid)
@@ -349,6 +353,54 @@ class ImplementationRecovery(unittest.TestCase):
                     {'requirements': {}}, max_turns=1)
             self.assertEqual(sorted(attempted), sorted(ui['pages']))
             self.assertIn(report['status'], {'FAILED', 'COMPLETED_WITH_FAILURES'})
+
+    def test_rolled_back_page_is_reported_failed_not_restored(self):
+        """The task boundary records a rollback without raising; only the entry knows."""
+        from test_frontend_flow import frontend_fixture
+        from infrastructure.stages.frontend.triggers import implementation
+        _, tree, ui, design, backend, _ = frontend_fixture()
+        for aid, api in backend['apis'].items():
+            api['signature'] = {'method': 'POST', 'path': '/api/' + aid, 'name': aid}
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            initialize_project(root)
+            seen = []
+            green = {'returncode': 0, 'passed': 1, 'failed': 0, 'output': 'passed'}
+            red = {'returncode': 1, 'passed': 0, 'failed': 1, 'output': 'assertion failure',
+                'errors': [], 'skipped': 0, 'flaky': 0, 'failures': ['Error: expect(locator).toBeVisible()']}
+            compiled = {'returncode': 0, 'output': 'compiled'}
+            def run(model, instructions, task, files, gate, max_turns, console, label, **kwargs):
+                if 'page' in task:
+                    # Every round leaves the page unwritten, so the existence suite stays
+                    # RED and the page task exhausts its rounds and rolls back.
+                    seen.append(task['page']['id'])
+                    raise AgentExhausted(label, max_turns, [{'error': 'still missing'}])
+                if 'implementation_paths' in task:
+                    for path in task['implementation_paths'].values():
+                        save_text(root / path, 'accepted')
+                    return {'turns': 1, 'checks': {'typecheck': compiled, 'e2e': green}}
+                remember_path(root, 'e2e_test', task['requirement']['id'],
+                    f"frontend/tests/e2e/{task['requirement']['id']}.spec.ts")
+                save_text(root / f"frontend/tests/e2e/{task['requirement']['id']}.spec.ts", 'assertions')
+                return {'turns': 1, 'checks': {'typecheck': compiled,
+                    'behavior': green, 'status': 'GREEN'}}
+            checks, api_checks = Mock(), Mock()
+            checks.typecheck.return_value = compiled
+            checks.tests.return_value = red
+            checks.build.return_value = compiled
+            api_checks.typecheck.return_value = compiled
+            api_checks.tests.return_value = {'returncode': 0, 'tests': 0, 'pass': 0, 'fail': 0}
+            with patch.object(implementation, 'install_dependencies'), \
+                    patch.object(implementation, 'run_file_agent', side_effect=run), \
+                    patch.object(implementation, 'E2EChecks', return_value=checks), \
+                    patch.object(ui_implementation, 'run_file_agent', side_effect=run), \
+                    patch.object(ui_implementation, 'FrontendChecks', return_value=checks), \
+                    patch.object(implementation, 'BackendChecks', return_value=api_checks):
+                pages = implementation.restore_missing_pages(root, ui, Mock(), Mock(),
+                    {rid: {'id': rid} for rid in tree.leaves}, {}, 1)
+            self.assertTrue(seen)
+            self.assertEqual(pages['restored'], [])
+            self.assertEqual(sorted(item['page'] for item in pages['failures']), sorted(ui['pages']))
 
 
 if __name__ == '__main__':

@@ -50,13 +50,18 @@ tests or compiler wiring to bypass failures.
 
 def implement_page(output: Path, design: dict, model, console, pid: str, *,
         max_turns: int = 10, accepted=(), selection=None, images=None,
-        requirement_contexts=None, label=None, entry=None, save=None, task_label=None) -> dict:
+        requirement_contexts=None, label=None, entry=None, save=None, task_label=None,
+        regenerate_suite: bool = False) -> dict:
     """Implement one designed page through its existence tests and return its report entry.
 
     The existence suite is compiler-owned and regenerated here, so this function is the
     one place that can bring a page into existence and make its own check pass. A later
     stage that finds a page missing — because its implementation task failed and the
     baseline was restored — calls this instead of editing page sources without a target.
+
+    `regenerate_suite` rewrites the frozen spec before the task. A repaired page must not
+    be accepted or rejected against a spec an earlier build wrote: that file is read-only
+    for the model, so a defect in it becomes a failure no step in the task can clear.
 
     The caller owns progress persistence: `save` runs after each status change so an
     interrupted run keeps the statuses it already reached.
@@ -69,6 +74,8 @@ def implement_page(output: Path, design: dict, model, console, pid: str, *,
     checks = FrontendChecks(output)
     uses = entry.get("requirements") or owners(design, pid)
     relative = entry.get("test_path") or test_path(pid)
+    if regenerate_suite:
+        save_text(output / relative, existence_suite(design, pid))
     files = [test_path(key) for key in [*accepted, pid]]
 
     def implementation_checks():
