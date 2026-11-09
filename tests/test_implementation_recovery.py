@@ -119,15 +119,49 @@ class ImplementationRecovery(unittest.TestCase):
             self.assertEqual(report['status'], 'COMPLETED_WITH_FAILURES')
             self.assertEqual(report['stages']['08_implement_backend_tdd']['failures'][0]['task'], 'API-A')
             self.assertEqual(report['stages']['12_implement_frontend_tdd']['status'], 'GREEN')
-            # The public CLI signals failure only after it has attempted every pass.
+            # The public CLI attempts every pass, then exits zero because the passes that
+            # ran left a buildable application. The platform reads a nonzero exit as an
+            # agent crash and skips its own evaluation, so unmet acceptance checks must
+            # stay in the report rather than become a process failure.
             import main
             compiler.input_dir.mkdir()
             (compiler.input_dir / 'requirements.yaml').write_text('id: ROOT\nchildren: []\n')
             calls.clear()
-            with patch('infrastructure.compiler.import_module', side_effect=load), patch.object(main, 'Compiler', return_value=compiler), redirect_stdout(StringIO()), patch('sys.stderr', new=StringIO()), self.assertRaises(SystemExit) as exit_status:
+            with patch('infrastructure.compiler.import_module', side_effect=load), patch.object(main, 'Compiler', return_value=compiler), redirect_stdout(StringIO()), patch('sys.stderr', new=StringIO()):
                 main.main([str(compiler.input_dir), '-o', str(compiler.output_dir)])
-            self.assertEqual(exit_status.exception.code, 1)
             self.assertEqual(calls, [name for name, _ in PASSES])
+
+    def test_cli_fails_when_a_pass_raised_or_the_application_did_not_build(self):
+        """Keep a failing exit for results the platform cannot evaluate."""
+        from test_compiler import PASSES
+        import main
+        cases = [
+            ({'status': 'FAILED', 'error': 'Invalid requirement JSON'}, {}, 1, 'raised pass'),
+            ({'status': 'COMPLETED_WITH_FAILURES', 'verification': {'build': {'status': 'FAILED', 'error': 'tsc'}}}, {}, 1, 'failed build'),
+            ({'status': 'COMPLETED_WITH_FAILURES', 'failures': [{'task': 'API-A', 'status': 'FAILED'}],
+                'verification': {'tests': {'status': 'FAILED'}, 'build': {'status': 'GREEN'}}}, {}, 0, 'unmet acceptance, built'),
+        ]
+        for stage_result, _, expected, label in cases:
+            with self.subTest(case=label), TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                source = root / 'input'
+                source.mkdir()
+                (source / 'requirements.yaml').write_text('id: ROOT\nchildren: []\n')
+                def load(module, result=stage_result):
+                    function = next(function for name, function in PASSES if name == module)
+                    def execute(*args, **kwargs):
+                        if result.get('status') == 'FAILED' and not module.startswith('00'):
+                            raise ValueError(result['error'])
+                        return dict(result)
+                    return SimpleNamespace(**{function: execute})
+                compiler = Compiler(source, root / 'output')
+                with patch('infrastructure.compiler.import_module', side_effect=load), redirect_stdout(StringIO()), patch('sys.stderr', new=StringIO()):
+                    if expected:
+                        with self.assertRaises(SystemExit) as exit_status:
+                            main.main([str(source), '-o', str(root / 'output')])
+                        self.assertEqual(exit_status.exception.code, expected)
+                    else:
+                        main.main([str(source), '-o', str(root / 'output')])
 
     def test_trigger_failure_restores_handlers_and_later_requirements_continue(self):
         from test_frontend_flow import frontend_fixture

@@ -23,6 +23,28 @@ class Compiler:
         self.current_stage: str | None = None
         self.report = {"status": "NOT_STARTED", "stages": {}}
 
+    @property
+    def deployable(self) -> bool:
+        """Report whether the generated application can be built and served.
+
+        The platform treats a nonzero agent exit as a crash and does not evaluate the
+        generated application. Unmet acceptance tests are a quality signal, not proof
+        that the application is unusable: stage 12 can leave one requirement's scenario
+        failing while the application still builds and serves every page. Those passes
+        report `COMPLETED_WITH_FAILURES` and must still exit zero so the platform runs
+        its own evaluation.
+
+        A stage that raised, or a recorded application build that failed, has no
+        deployable result and keeps the failing exit code.
+        """
+        for stage in self.report["stages"].values():
+            if stage["status"] in {"FAILED", "INTERRUPTED"}:
+                return False
+            build = (stage.get("verification") or {}).get("build")
+            if isinstance(build, dict) and build.get("status") == "FAILED":
+                return False
+        return True
+
     def _run(self, module: str, function: str, *arguments, **options):
         """Call a pass directly, preserving its stage identity and error traceback."""
         self.current_stage = module + ".py"
