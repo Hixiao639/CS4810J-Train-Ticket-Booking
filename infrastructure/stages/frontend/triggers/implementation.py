@@ -14,7 +14,7 @@ from infrastructure.stages.frontend.triggers.e2e_runtime import FIXTURE, prepare
 from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path, unsatisfiable_assertions
 from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths
 from infrastructure.stages.frontend.ui.runtime import prepare_frontend
-from infrastructure.stages.frontend.ui.testing import FrontendChecks, require_green, test_path as ui_test_path
+from infrastructure.stages.frontend.ui.testing import FrontendChecks, existence_suite, require_green, test_path as ui_test_path
 from infrastructure.stages.frontend.ui.implementation import implement_page
 from infrastructure.stages.frontend.ui.design import owners
 from infrastructure.stages.backend.testing import BackendChecks, require_green as require_backend_green
@@ -22,7 +22,7 @@ from infrastructure.stages.backend.context import related_schema
 from infrastructure.stages.frontend.triggers.design import api_ids, trigger_obligations, relevant_pages
 from infrastructure.stages.frontend.triggers.scope import TriggerCheckFailure, model_context
 from infrastructure.shared.project.dependencies import install_dependencies
-from infrastructure.utils.files import save_json
+from infrastructure.utils.files import save_json, save_text
 from infrastructure.stages.frontend.ui.design import page_context, page_elements
 
 
@@ -224,6 +224,35 @@ def restore_missing_pages(output, ui, model, console, contexts, images, max_turn
     return {"restored": restored, "failures": failures}
 
 
+def changed_pages(output, ui, paths):
+    """Return the designed pages whose registered source file is among the changed paths."""
+    changed = set(paths)
+    return sorted(pid for pid in ui.get("pages", {})
+        if (relative := selected_path(output, "page", pid)) and relative in changed)
+
+
+def page_regression(output, ui, pages):
+    """Re-run step 10's existence suite for pages a step 12 task rewrote.
+
+    Step 12 may edit page sources to wire behavior, and its own gate runs only the
+    functional E2E suite. That suite is written by the same model from the requirement
+    text and checks behavior, not the designed structure, so a rewrite that changes an
+    element's role — a navigation link turned into a button — passes it and is accepted.
+    The existence suite is the check that knows the design: it asserts every designed
+    element, its text and its role. Regenerate it from the design (so it reflects the
+    current assertion set rather than a file written earlier) and require it green.
+    """
+    if not pages:
+        return None
+    checks = FrontendChecks(output)
+    files = []
+    for pid in pages:
+        relative = ui_test_path(pid)
+        save_text(output / relative, existence_suite(ui, pid))
+        files.append(relative)
+    return checks.tests(files)
+
+
 def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts,
         model, console, report, max_turns=10, max_tests=2, reuse_tests=False):
     """Implement design one requirement at a time through real-app E2E TDD.
@@ -267,9 +296,16 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
         report["requirements"][rid] = {"status": "GENERATING_TESTS", "triggers": sorted(tids),
             "target_triggers": sorted(targets), "test_path": relative}
         save_json(arc_dir / "frontend_e2e.json", report)
+        # Every file workspace this requirement opens records its edits here, so the
+        # page-structure check sees edits from test generation and implementation alike.
+        workspaces = []
+
+        def task_changes():
+            return {path for item in workspaces for path in item.changed_paths}
 
         def salvage_partial():
-            """Keep a failed task only when the app still compiles and earlier suites pass."""
+            """Keep a failed task only when the app still compiles, earlier suites pass and
+            every page the task rewrote still matches its design."""
             if report["requirements"][rid].get("status") != "IMPLEMENTING":
                 return False
             sync_triggers(output, ui, design, backend, active)
@@ -278,6 +314,9 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                 regression = checks.tests(prior)
                 if regression["returncode"] or regression.get("failed"):
                     return False
+            structure = page_regression(output, ui, changed_pages(output, ui, task_changes()))
+            if structure is not None and (structure["returncode"] or structure.get("failed")):
+                return False
             return checks.build()["returncode"] == 0
 
         with implementation_task(output, report["requirements"][rid], console, "12 / " + rid,
@@ -325,6 +364,7 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
             test_workspace = selection.workspace(target=("e2e_test", rid), existing=relative,
                 references=["frontend/src/ui-runtime.ts", FIXTURE, "backend/tests/support/context.ts",
                     *scoped_pages, *scoped_apis])
+            workspaces.append(test_workspace)
             agent = None
             if reuse_tests and test_workspace.new_file is None and (output / relative).is_file():
                 try:
@@ -360,10 +400,16 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                         if result["backend_tests"]["returncode"]:
                             return result
                 result["e2e"] = checks.tests(regression_files)
+                if result["e2e"]["returncode"] == 0:
+                    touched = changed_pages(output, ui, task_changes())
+                    if touched:
+                        result["pages"] = touched
+                        result["ui"] = page_regression(output, ui, touched)
                 return result
 
             def implementation_gate():
-                """Require actual implementations, compilation and functional smoke results."""
+                """Require actual implementations, compilation, functional smoke results and the
+                designed structure of every page this task rewrote."""
                 absent = [tid for tid in sorted(targets)
                     if not (path := selected_path(output, "trigger", tid)) or not (output / path).is_file()]
                 if absent:
@@ -383,6 +429,15 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                     require_green(result["e2e"])
                 except ValueError as error:
                     raise TriggerCheckFailure("Functional integration or compilation failed", result) from error
+                if result.get("ui") is not None:
+                    try:
+                        require_green(result["ui"])
+                    except ValueError as error:
+                        raise TriggerCheckFailure(
+                            "A page this task edited no longer matches its design. Restore the designed "
+                            "element types, roles and text on " + ", ".join(result["pages"]) + "; wire "
+                            "behavior through triggers instead of changing what the element is. A "
+                            "designed link stays an anchor and navigates from its handler.", result) from error
                 return result
 
             generated = agent["checks"]
@@ -424,6 +479,7 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                             "frontend/src/ui-runtime.ts", "backend/src/api/types.ts",
                             "backend/src/db/client.ts", *tables])
                     backend_selection.include(workspace, scoped_apis)
+                    workspaces.append(workspace)
 
                     def repair_feedback(value):
                         return selection.feedback(workspace, backend_selection.feedback(workspace, value))

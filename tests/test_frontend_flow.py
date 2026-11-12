@@ -142,7 +142,12 @@ class FrontendFlow(unittest.TestCase):
     def test_backend_regression_failure_returns_to_integration_repair(self):
         self.check_event_creation(backend_repair=True, backend_fails_once=True)
 
-    def check_event_creation(self, early_green=False, needs_repair=False, partial_batch=False, preexisting=False, backend_repair=False, backend_fails_once=False):
+    def test_page_rewrite_that_breaks_designed_structure_returns_to_repair(self):
+        # backend_repair makes the fake model rewrite page sources, which is the shape
+        # that turned a designed navigation link into a button in a real run.
+        self.check_event_creation(backend_repair=True, structure_fails_once=True)
+
+    def check_event_creation(self, early_green=False, needs_repair=False, partial_batch=False, preexisting=False, backend_repair=False, backend_fails_once=False, structure_fails_once=False):
         """Run the real orchestration with fake browser reports and model edits."""
         from unittest.mock import patch
         from infrastructure.shared.agent.files import FileWorkspace
@@ -254,8 +259,17 @@ class FrontendFlow(unittest.TestCase):
         backend = deepcopy(self.backend)
         for aid, api in backend["apis"].items():
             api["signature"] = {"method": "POST", "path": "/api/" + aid, "name": aid}
+        # Page structure is checked by the real stage 10 suites. This orchestration test
+        # uses placeholder page sources, so it substitutes a passing structure check; the
+        # rejection path has its own test in test_page_regression.
+        structure = {"returncode": 0, "passed": 1, "failed": 0, "errors": [], "failures": [], "output": "page structure intact"}
+        broken = {"returncode": 1, "passed": 0, "failed": 1, "errors": [],
+            "failures": ['Expected: "link" Received: "button"'], "output": "designed role changed"}
+        structure_results = [broken, structure, structure, structure] if structure_fails_once else None
+        structure_check = Mock(side_effect=structure_results, return_value=structure)
         with patch.object(implementation, "install_dependencies"), \
                 patch.object(implementation, "E2EChecks", return_value=checks), \
+                patch.object(implementation, "page_regression", structure_check), \
                 patch.object(implementation, "BackendChecks", return_value=api_checks) as backend_checks:
             report = implementation.run_trigger_tdd(self.arc, self.tree, {"entities": {}},
                 backend, self.ui, self.interactions, {},
@@ -264,9 +278,15 @@ class FrontendFlow(unittest.TestCase):
         self.assertEqual(report["status"], "GREEN")
         self.assertEqual(set(implementation_calls[0]["task"]["implementation_paths"]),
             {"TR-COUNT", "TR-INPUT", "TR-SAVE"})
-        self.assertEqual(len(implementation_calls), 2 if needs_repair or partial_batch or backend_fails_once else 1)
-        self.assertEqual(report["requirements"]["REQ-A"]["implementation_turns"],
-            2 if needs_repair or partial_batch or backend_fails_once else 1)
+        extra = needs_repair or partial_batch or backend_fails_once or structure_fails_once
+        self.assertEqual(len(implementation_calls), 2 if extra else 1)
+        self.assertEqual(report["requirements"]["REQ-A"]["implementation_turns"], 2 if extra else 1)
+        if structure_fails_once:
+            # The first green E2E round was refused because a rewritten page lost its
+            # designed structure, and the repair round received that page by name.
+            feedback = implementation_calls[1]["feedback"][0]
+            self.assertIn("no longer matches its design", feedback["error"])
+            self.assertEqual(feedback["checks"]["ui"]["failed"], 1)
         if early_green:
             self.assertEqual(selected_path(self.output, "trigger", "TR-COUNT"), "frontend/src/deleted.ts")
         if preexisting:
@@ -276,10 +296,10 @@ class FrontendFlow(unittest.TestCase):
         self.assertIn("chosen/REQ-A.spec.ts", report["requirements"]["REQ-A"]["test_path"])
         # Three test-generation runs, one batch acceptance, final full regression;
         # failed batch acceptance adds exactly one repair regression.
-        self.assertEqual(checks.tests.call_count, 6 if needs_repair else 5)
-        self.assertEqual(checks.typecheck.call_count, 6 if needs_repair or backend_fails_once else 5)
+        self.assertEqual(checks.tests.call_count, 6 if needs_repair or structure_fails_once else 5)
+        self.assertEqual(checks.typecheck.call_count, 6 if needs_repair or backend_fails_once or structure_fails_once else 5)
         if backend_repair:
-            self.assertEqual(backend_checks.call_count, 3 if backend_fails_once else 2)
+            self.assertEqual(backend_checks.call_count, 3 if backend_fails_once or structure_fails_once else 2)
             self.assertTrue(all(call.args == (self.output.resolve(),) for call in backend_checks.call_args_list))
             self.assertTrue(all(call.args == (backend_suites,) for call in api_checks.tests.call_args_list))
             for path in ("frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"):
