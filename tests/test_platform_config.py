@@ -16,7 +16,8 @@ class PlatformConfig(unittest.TestCase):
                         self.assertEqual(model.name, 'deepseek-flash')
                         if cls is TextModel:
                             self.assertEqual(model.reasoning, 'low')
-                            self.assertEqual(model.max_output_tokens, 8192)
+                            # Upstream's ceiling; the platform ships no .env, so this default is what it uses.
+                            self.assertEqual(model.max_output_tokens, 32768)
                         self.assertEqual(str(model.client.base_url), 'https://platform.test/v1/')
                     finally:
                         model.client.close()

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
-from infrastructure.utils.presentation.model_io import http_client, invoke, record_event
+from infrastructure.utils.presentation.model_io import http_client, invoke
 
 
 JSON_OUTPUT_RULE = "Return exactly one JSON object without Markdown."
@@ -68,7 +68,7 @@ class TextModel:
         if not self.name or not api_key:
             raise ValueError("Set MODEL and OPENAI_API_KEY in compiler/.env")
         try:
-            self.max_output_tokens = int(os.getenv("MAX_OUTPUT_TOKENS", "8192"))
+            self.max_output_tokens = int(os.getenv("MAX_OUTPUT_TOKENS", "32768"))
         except ValueError as error:
             raise ValueError("MAX_OUTPUT_TOKENS must be a positive integer") from error
         if self.max_output_tokens < 1:
@@ -127,23 +127,20 @@ class TextModel:
     def generate_json(self, instructions: str, payload: dict) -> dict:
         """Request JSON using the stage prompt and serialized task data.
 
-        A truncated response with reasoning enabled is retried once with reasoning disabled: in recorded
-        runs most truncations spent >=80% of the cap on reasoning, and a larger cap did not help.
+        A truncated response is reported, not retried, as in the upstream compiler. The
+        budget is shared by reasoning and content, and the endpoint ignores every
+        reasoning-budget field tried (budget_tokens, max_reasoning_tokens,
+        reasoning.max_tokens), so reasoning cannot be bounded separately. The earlier
+        retry-without-reasoning paid for the cut-off call and then a second one: across
+        four BookStack Lite runs at the former 8192 cap, 24 truncated calls discarded
+        633,195 tokens, while their retries never needed more than 6,152. The default cap
+        is upstream's 32768, which leaves that content room even after long reasoning.
         """
-        mode = getattr(self, "reasoning", "low")
-        response = self._complete(instructions, payload, mode)
-        if (truncated(response) and mode not in {"none", "provider"}
-                and getattr(self, "_reasoning_supported", True)):
-            usage = response.usage.model_dump() if response.usage else {}
-            record_event("reasoning_fallback", reasoning=mode, usage=usage)
-            print(f"Output truncated with reasoning={mode}; retrying once with reasoning disabled.", flush=True)
-            response = self._complete(instructions, payload, "none")
+        response = self._complete(instructions, payload, getattr(self, "reasoning", "low"))
         if truncated(response):
             raise TruncatedOutput(response.choices[0].message.content or "",
-                f"Model output was truncated (finish_reason=length). The output budget is "
-                f"{self.max_output_tokens} tokens including reasoning; this is not an input-length error. "
-                "Return a complete JSON object with only necessary edits; omit unchanged files. "
-                "Do not spend the entire budget restating the task.")
+                f"Model output was truncated (finish_reason=length; MAX_OUTPUT_TOKENS={self.max_output_tokens}). "
+                "Increase MAX_OUTPUT_TOKENS if the model supports a larger budget, or implement smaller files.")
         if response.choices and getattr(response.choices[0].message, "refusal", None):
             raise ValueError(f"Text model refused the request: {response.choices[0].message.refusal}")
         if not response.choices or not response.choices[0].message.content:

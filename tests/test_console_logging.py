@@ -259,52 +259,40 @@ class ConsoleLogging(unittest.TestCase):
     def test_length_feedback_explains_output_budget_instead_of_attempting_to_parse_partial_code(self):
         model = self.model(lambda request: httpx.Response(200, json=self.response('{"edits":[', finish="length")))
         model.max_output_tokens = 320000
-        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, r"finish_reason=length.*320000 tokens including reasoning"):
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError,
+                r"finish_reason=length; MAX_OUTPUT_TOKENS=320000\). Increase MAX_OUTPUT_TOKENS .* or implement smaller files"):
             model.generate_json("Implement", {"task": {}})
 
-    def test_reasoning_truncation_retries_once_with_reasoning_disabled(self):
-        attempts = []
-        def handler(request):
-            attempts.append(json.loads(request.content))
-            if len(attempts) == 1:
-                return httpx.Response(200, json=self.response("", finish="length"))
-            return httpx.Response(200, json=self.response('{"ok":true}'))
-        model = self.model(handler)
-        model.name, model.reasoning = "deepseek-flash", "low"
-        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
-            root = Path(temporary)
-            with console_log(root):
-                self.assertEqual(model.generate_json("Implement", {"task": {}}), {"ok": True})
-            events = [json.loads(line)["event"] for line in (root / "model_calls.jsonl").read_text().splitlines()]
-        self.assertEqual([request["thinking"] for request in attempts], [{"type": "enabled"}, {"type": "disabled"}])
-        self.assertNotIn("reasoning_effort", attempts[1])
-        self.assertEqual(attempts[0]["messages"], attempts[1]["messages"])
-        self.assertEqual(events.count("reasoning_fallback"), 1)
-        self.assertEqual(events.count("request"), 2)
+    def test_truncation_is_reported_once_for_every_reasoning_mode(self):
+        # Upstream behavior: one call, then an error that names the budget and the two
+        # remedies. No reasoning-off retry, which paid twice for each truncation.
+        for mode in ("low", "high", "none", "provider"):
+            with self.subTest(mode=mode):
+                attempts = []
+                def handler(request):
+                    attempts.append(json.loads(request.content))
+                    return httpx.Response(200, json=self.response("", finish="length"))
+                model = self.model(handler)
+                model.name, model.reasoning = "deepseek-flash", mode
+                with TemporaryDirectory() as temporary, redirect_stdout(StringIO()) as printed:
+                    root = Path(temporary)
+                    with console_log(root), self.assertRaises(TruncatedOutput) as raised:
+                        model.generate_json("Implement", {"task": {}})
+                    events = [json.loads(line)["event"] for line in (root / "model_calls.jsonl").read_text().splitlines()]
+                self.assertEqual(len(attempts), 1)
+                self.assertNotIn("reasoning_fallback", events)
+                self.assertNotIn("retrying", printed.getvalue())
+                self.assertIn("implement smaller files", str(raised.exception))
 
-    def test_fallback_truncation_raises_with_the_fallback_content(self):
-        attempts = []
-        def handler(request):
-            attempts.append(json.loads(request.content))
-            content = "" if len(attempts) == 1 else '{"edits":[{"path":"a.ts","content":"x"},'
-            return httpx.Response(200, json=self.response(content, finish="length"))
-        model = self.model(handler)
+    def test_truncated_content_is_kept_for_file_salvage(self):
+        # The agent loop keeps complete file edits from a cut-off response, so the
+        # error carries the partial text even though the call is not retried.
+        content = '{"edits":[{"path":"a.ts","content":"x"},'
+        model = self.model(lambda request: httpx.Response(200, json=self.response(content, finish="length")))
         model.name, model.reasoning = "deepseek-flash", "low"
         with redirect_stdout(StringIO()), self.assertRaises(TruncatedOutput) as raised:
             model.generate_json("Implement", {"task": {}})
-        self.assertEqual(len(attempts), 2)
-        self.assertIn('"a.ts"', raised.exception.content)
-
-    def test_truncation_without_reasoning_is_not_retried(self):
-        for mode in ("none", "provider"):
-            with self.subTest(mode=mode):
-                attempts = []
-                model = self.model(lambda request: attempts.append(request)
-                    or httpx.Response(200, json=self.response("", finish="length")))
-                model.name, model.reasoning = "deepseek-flash", mode
-                with redirect_stdout(StringIO()), self.assertRaises(TruncatedOutput):
-                    model.generate_json("Implement", {"task": {}})
-                self.assertEqual(len(attempts), 1)
+        self.assertEqual(raised.exception.content, content)
 
     def test_many_files_and_edits_are_not_limited_by_console_preview_caps(self):
         files = {f"frontend/src/part-{index}.ts": {"content": f"export const value = {index};", "writable": True}
