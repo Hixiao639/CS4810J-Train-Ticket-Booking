@@ -68,3 +68,18 @@ class LandmarkTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NavigationLandmarkTest(unittest.TestCase):
+    def test_two_marked_navigation_containers_are_rejected(self):
+        elements = ROOT | {
+            'header-nav': {'type': 'container', 'parent': 'root', 'prop': {'role': 'navigation'}},
+            'breadcrumb': {'type': 'container', 'parent': 'root', 'prop': {'role': 'navigation'}}}
+        self.assertEqual(landmark_issues(design(elements)),
+                         {'detail': {'navigation_containers': ['header-nav', 'breadcrumb']}})
+
+    def test_one_marked_navigation_container_is_accepted(self):
+        elements = ROOT | {
+            'header-nav': {'type': 'container', 'parent': 'root', 'prop': {'role': 'navigation'}},
+            'breadcrumb': {'type': 'container', 'parent': 'root', 'prop': {}}}
+        self.assertEqual(landmark_issues(design(elements)), {})

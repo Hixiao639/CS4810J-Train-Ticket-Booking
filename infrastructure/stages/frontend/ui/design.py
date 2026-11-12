@@ -77,14 +77,30 @@ language. Images describe layout and style, not hidden business logic.
 
 ROLE AND NAME
 Automated acceptance tests locate elements by role and accessible name, so the role a
-record implies is part of the contract. An action that changes state or opens another
-page of the application is a button; use link only for a destination outside the
-application's own pages, and never put an interpolated href on an element that also
-needs to act. Give an input the label the requirement text names for it (Name,
-Description, Tags), not a qualified variant such as "Book Tags": the qualifier belongs
-to the surrounding container, and the label is matched exactly. A placeholder that
-repeats the label helps nothing and is not a substitute for it. Design one level-1
-heading per page; a card heading that repeats the page title is level 2 or omitted.
+record implies is part of the contract. The role follows what the element IS, not what
+it does when clicked:
+
+- Navigation entries are links. A site navigation, a breadcrumb and any entry that
+  identifies a destination keep role "link", including an application page such as
+  Books or a book's own entry. Turning them into buttons breaks every test that reaches
+  the page through navigation.
+- Actions on the current record are buttons: Save, Cancel, Edit, Delete, New Page.
+  These operate on what is already on screen rather than naming a destination, and a
+  test addresses them by role button.
+
+Give an input the label the requirement text names for it (Name, Description, Tags),
+not a qualified variant such as "Book Tags": the qualifier belongs to the surrounding
+container, and the label is matched exactly. A placeholder that repeats the label helps
+nothing and is not a substitute for it. Design one level-1 heading per page; a card
+heading that repeats the page title is level 2 or omitted.
+
+A page has at most ONE navigation container, and it is the site navigation. Mark that
+container prop.role = "navigation". A breadcrumb bar is a container, not navigation:
+it repeats destinations the site navigation already lists, and a test that filters the
+navigation by one of those links then matches two landmarks. Leave breadcrumbs as a
+plain container and do not mark them. Likewise give a region that a test addresses by
+name prop.role = "region" and copy that name into prop.label; a region's accessible
+name comes from that label, not from a heading inside it.
 
 NAVIGATION AND EMPTINESS
 An acceptance test asserts that a named region is visible, and an element with no
@@ -197,33 +213,49 @@ class LandmarkError(ValueError):
     def __init__(self, issues):
         super().__init__(f"Ambiguous page landmarks or headings: {issues}")
         self.feedback = {"landmark_issues": issues,
-            "repair": "A page needs one heading per text and level, and one navigation container. Do not "
-                "design a second heading with the same text at the same level on one page: a test that "
-                "matches a heading by role and name fails when two elements match. Do not put the main "
-                "navigation links into a second container that the generator renders as a navigation "
-                "landmark, such as a breadcrumb bar; keep the section links in the main navigation only."}
+            "repair": "A page needs one heading per text and level, and at most one container with "
+                "prop.role=\"navigation\". A second level-1 heading with the same text makes a role-and-name "
+                "locator match two elements. A breadcrumb repeats the site navigation's destinations, so "
+                "marking it as navigation gives the page two navigation landmarks that both contain the "
+                "same link; leave breadcrumbs unmarked, as plain containers."}
 
 
 def landmark_issues(design: dict) -> dict:
-    """Report pages that design a second level-1 heading.
+    """Report pages whose landmarks a role-and-name locator cannot disambiguate.
+
+    Two shapes break a locator on the rendered page.
 
     A page has one document title. When two level-1 headings carry the same template,
-    the rendered page exposes two elements with the same role and name, so a strict
-    locator on either one matches both and every assertion on it fails. Lower levels
-    are not counted: repeated section headings do not share the document's identity.
+    the page exposes two elements with the same role and name, so a strict locator on
+    either one matches both and every assertion on it fails. Lower levels are not
+    counted: repeated section headings do not share the document's identity.
+
+    A page also has one site navigation. A breadcrumb repeats the destinations that
+    navigation already lists, so if both are marked as navigation, a locator that
+    filters the navigation by a shared link matches two landmarks and the click fails.
+    The design records the choice in prop.role, so the generator can render only the
+    marked container as a landmark.
     """
     issues = {}
     for pid in design["pages"]:
         counts = {}
-        for node in page_elements(design, pid).values():
-            if node.get("type") != "heading" or node.get("prop", {}).get("level") != 1:
-                continue
-            name = node.get("prop", {}).get("text")
-            if isinstance(name, str):
-                counts[name] = counts.get(name, 0) + 1
+        marked = []
+        for uid, node in page_elements(design, pid).items():
+            prop = node.get("prop", {})
+            if node.get("type") == "heading" and prop.get("level") == 1:
+                name = prop.get("text")
+                if isinstance(name, str):
+                    counts[name] = counts.get(name, 0) + 1
+            if prop.get("role") == "navigation":
+                marked.append(uid)
         duplicated = [name for name, count in counts.items() if count > 1]
+        problem = {}
         if duplicated:
-            issues[pid] = {"duplicate_level_1_headings": duplicated}
+            problem["duplicate_level_1_headings"] = duplicated
+        if len(marked) > 1:
+            problem["navigation_containers"] = marked
+        if problem:
+            issues[pid] = problem
     return issues
 
 

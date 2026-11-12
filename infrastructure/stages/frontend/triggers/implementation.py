@@ -153,13 +153,14 @@ are supplied writable for integration fixes; backend tests remain read-only. Com
 functional smoke regressions and the final build accept the requirement implementation. Use their feedback to repair code
 without weakening tests or hardcoding fixture values.
 
-A click target that navigates or changes state must be a button element. The host
-preventDefault()s a click whose source has a registered trigger, so an anchor carrying
-both an href and a trigger never follows the link: the browser stays on the page. When a
-designed link becomes a trigger source, render a button and navigate from the handler
-with context.navigate(pageId, params). Do not keep the designed href as a fallback; a
-stale href on an element that acts leaves it ambiguous to a role-based locator that
-expects a button.
+A click target that changes the current record must be a button element; a navigation
+entry must stay a link. The host preventDefault()s a click whose source has a registered
+trigger, so an anchor carrying both an href and a trigger never follows the link. That
+does not make the entry a button: a navigation trigger whose source is designed as a
+link still renders an anchor and performs context.navigate(pageId, params) from the
+handler, because a test reaches the page through getByRole("link", { name }). Converting
+a navigation entry to a button breaks every test that navigates through it, and it is
+the more damaging mistake of the two.
 
 A page-entry trigger that loads persisted values must not overwrite what the user has
 already typed. The request is asynchronous, so a slow response can arrive after the

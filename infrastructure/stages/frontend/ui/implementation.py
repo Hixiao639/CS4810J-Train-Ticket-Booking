@@ -28,7 +28,20 @@ strings; use installed React/ReactDOM without new dependencies. Reproduce visual
 references through real elements, not a screenshot background in place of controls.
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
+Honour the designed landmark roles: a container with prop.role="navigation" renders as the
+page's single navigation landmark, and a container with prop.role="region" carries
+aria-label=prop.label so its accessible name is the designed label. A container without
+prop.role is an ordinary div. Do not promote a breadcrumb, a toolbar or a card to a
+navigation landmark because it happens to hold links: a page with two navigation
+landmarks makes every locator that filters the navigation match two elements.
 Respect prop.visible booleans, equals and not_equals variable rules, and original visible text.
+Copy the designed placeholder onto every input that specifies one. An input without its
+placeholder is located by a different query than the design promises, and a page that
+shows a label instead is not a substitute.
+Never duplicate a designed string to satisfy a check. Hidden text such as an sr-only span
+carrying the same value as a visible paragraph makes a text locator resolve to two
+elements, which fails the assertion it was meant to pass; the duplicate is the defect,
+not a help. Render each designed value once, in the element the design gives it to.
 A {name} in props is a template: inside an item element it is a field of the current
 array record (render one item per record); elsewhere it is the scalar variable in the
 element's data whose name ends with that segment. Render the value, not the braces.
