@@ -102,6 +102,15 @@ plain container and do not mark them. Likewise give a region that a test address
 name prop.role = "region" and copy that name into prop.label; a region's accessible
 name comes from that label, not from a heading inside it.
 
+REACHING A PAGE
+Design the control that opens each page, on the page a person uses it from. When a
+scenario begins by acting on a page and ends on another page, both pages belong to the
+requirement, and the action has to exist on the first one: an editor or a delete
+confirmation is opened by a control on the page that shows the record. Do not design a
+destination page and assume its route makes it reachable. Record the destination in that
+control's prop.destination as the destination page's root ELEMENT ID; the interaction
+stage binds a trigger from that record and cannot infer it from a URL.
+
 NAVIGATION AND EMPTINESS
 An acceptance test asserts that a named region is visible, and an element with no
 content has no box: a list region designed with an empty default fixture must still
