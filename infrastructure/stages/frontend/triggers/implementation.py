@@ -26,14 +26,41 @@ from infrastructure.utils.files import save_json, save_text
 from infrastructure.stages.frontend.ui.design import page_context, page_elements
 
 
+def navigation_triggers(ui, design, pages):
+    """Pure page transitions between pages the requirement itself works on.
+
+    A requirement's scenario can pass through a transition that another requirement
+    owns: REQ-2.3 ends by reopening Edit, while the trigger that opens the editor belongs
+    to REQ-2.4. Without it the task contains both pages and a test that clicks Edit, but
+    no way to get from one to the other, and the model invents one — in a real run it
+    turned the designed Edit button into an anchor with a hand-written href, which then
+    cost repair rounds once the structure check rejected it.
+
+    The selection is deliberately narrow, because every trigger in scope becomes work
+    the current requirement must implement. `pages` is the requirement's own pages, not
+    the closure the context grows to. A trigger qualifies only when its source is on one
+    of them, it is not a mount, and every action is a UI transition whose target is
+    another of them. A trigger that also calls an API (save, cancel-and-persist) is
+    business behavior of its owning requirement and stays there.
+    """
+    roots = {ui["pages"][pid]["root"] for pid in pages}
+    elements = {uid for pid in pages for uid in page_elements(ui, pid)}
+    return {tid for tid, trigger in design["triggers"].items()
+        if trigger["event"] != "mount" and trigger["source"] in elements and trigger["action"]
+        and all(action.get("kind") == "ui" and action.get("ui") in roots for action in trigger["action"])}
+
+
 def scenario_context(ui, design, rid):
-    """Include direct requirement triggers and required page-entry lifecycle behavior."""
-    pages = set(relevant_pages(ui, rid))
+    """Include direct requirement triggers, page-entry lifecycle behavior and the
+    transitions between the requirement's own pages."""
+    own = set(relevant_pages(ui, rid))
+    transitions = navigation_triggers(ui, design, own)
+    pages = set(own)
     while True:
         elements = {uid for pid in pages for uid in page_elements(ui, pid)}
         tids = set(design["requirements"].get(rid, [])) | {
             tid for tid, trigger in design["triggers"].items()
-            if trigger["source"] in elements and trigger["event"] == "mount"}
+            if trigger["source"] in elements and trigger["event"] == "mount"} | transitions
         targets = {action.get("ui") for tid in tids for action in design["triggers"][tid]["action"] if action["kind"] == "ui"}
         destinations = {pid for pid, page in ui["pages"].items() if page["root"] in targets}
         hrefs = {ui["elements"][uid]["prop"].get("href") for uid in elements}
