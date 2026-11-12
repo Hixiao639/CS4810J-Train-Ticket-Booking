@@ -349,6 +349,48 @@ def visible(design: dict, uid: str, values: dict) -> bool:
     return True
 
 
+FIELD_TYPES = {"input", "select", "checkbox"}
+
+
+def align_field_placeholders(design: dict) -> list[dict]:
+    """Copy a field's placeholder to every same-labelled field that leaves it out.
+
+    Create and edit forms present the same record, and a test that reaches a field by
+    its placeholder on one form reaches it the same way on the other. Designs are
+    produced one requirement at a time, so the form designed later often drops the
+    placeholder the earlier one carried: in three of four BookStack Lite runs the page
+    editor had "Page title" as a label but no placeholder, and the published
+    "Reopen page editor" test, which looks the field up by placeholder, failed.
+
+    A field qualifies when another field with the same label has a non-empty
+    placeholder and this one has none (absent, None or ""). Only the first placeholder
+    seen for a label is used, and a label that carries two different non-empty
+    placeholders is left alone: that is a deliberate choice, not an omission. Fields
+    without a label are skipped, since nothing ties them to a counterpart. Returns what
+    changed so the caller can record it.
+    """
+    seen = {}
+    conflicting = set()
+    for node in design["elements"].values():
+        prop = node.get("prop", {})
+        label, placeholder = prop.get("label"), prop.get("placeholder")
+        if node.get("type") not in FIELD_TYPES or not isinstance(label, str) or not label:
+            continue
+        if isinstance(placeholder, str) and placeholder:
+            if seen.setdefault(label, placeholder) != placeholder:
+                conflicting.add(label)
+    changes = []
+    for uid, node in design["elements"].items():
+        prop = node.setdefault("prop", {})
+        label = prop.get("label")
+        if node.get("type") not in FIELD_TYPES or label not in seen or label in conflicting:
+            continue
+        if not prop.get("placeholder"):
+            prop["placeholder"] = seen[label]
+            changes.append({"element": uid, "label": label, "placeholder": seen[label]})
+    return changes
+
+
 def normalize_design(design, tree):
     """Fill optional display metadata; accept model decisions without design gates."""
     for pid, page in design["pages"].items():
@@ -362,6 +404,7 @@ def normalize_design(design, tree):
     for kind, expected in (("requirements", tree.requirements), ("steps", tree.steps)):
         for identity in expected:
             design[kind].setdefault(identity, [])
+    align_field_placeholders(design)
     return design
 
 
