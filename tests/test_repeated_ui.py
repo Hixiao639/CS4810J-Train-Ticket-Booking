@@ -39,3 +39,22 @@ class RepeatedUITest(unittest.TestCase):
         suite=existence_suite(design,'books')
         self.assertIn('toHaveJSProperty("tagName", "TEXTAREA")',suite)
         self.assertNotIn('toHaveAttribute("type", "textarea")',suite)
+
+
+class RoleContractTest(unittest.TestCase):
+    """The design's role is what a role-based locator matches; the suite must check it."""
+
+    def design(self, kind):
+        return {'pages': {'p': {'root': 'root', 'route': '/p', 'fixtures': {'default': {}}}},
+                'bindings': {}, 'elements': {
+                    'root': {'type': 'page', 'data': []},
+                    'action': {'type': kind, 'parent': 'root', 'data': [], 'prop': {'text': 'Edit'}}}}
+
+    def test_button_must_render_as_a_button(self):
+        self.assertIn('toHaveRole("button")', existence_suite(self.design('button'), 'p'))
+
+    def test_link_must_render_as_a_link(self):
+        self.assertIn('toHaveRole("link")', existence_suite(self.design('link'), 'p'))
+
+    def test_a_text_element_carries_no_role_assertion(self):
+        self.assertNotIn('toHaveRole', existence_suite(self.design('text'), 'p'))

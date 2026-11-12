@@ -127,6 +127,11 @@ def existence_suite(design: dict, pid: str) -> str:
                             lines.append(f'  await expect({locator}).toHaveValue({json.dumps(str(initial))});')
                 if prop.get("text") and kind in {"heading", "text", "button", "link", "alert"}:
                     lines.append(f'  await expect({locator}).toContainText({json.dumps(prop["text"])});')
+                # The design's role is the contract a test locates by; an element tested
+                # only by test id passes while rendering the wrong role, and a role-based
+                # locator then finds nothing. Assert the role the design assigned.
+                if kind in {"button", "link"}:
+                    lines.append(f'  await expect({locator}).toHaveRole({json.dumps(kind)});')
                 if kind == "alert":
                     lines.append(f'  await expect({locator}).toHaveAttribute("role", "alert");')
                 if kind in {"text", "heading", "alert"}:
