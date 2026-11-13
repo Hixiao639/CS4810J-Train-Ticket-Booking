@@ -88,26 +88,24 @@ Open `http://localhost:3000` (or the port you selected).
 A failing exit code is reserved for results the platform cannot evaluate: a pass that raised (`FAILED` or `INTERRUPTED`), a recorded `npm run build` failure, or a command-line error. Read the reports to distinguish a crash from a partial result; the exit code alone no longer carries that distinction.
 
 
-## BookStack evidence and handoff
+## Benchmark tools and milestones
 
-The earlier bounded local run remains `COMPLETED_WITH_FAILURES`: generated backend tests 46/46, UI tests 21/24, and generated E2E tests 3/5. E2E coverage is partial; these are not official Lite or original BookStack scores. See [the handoff](experiments/bookstack/2026-11-05-组长提交说明.md), [experiment setup](experiments/bookstack/2026-11-05-实验设计.md), and [final summary](experiments/bookstack/final-summary.json).
-
-Text requests default to `deepseek-flash`, low reasoning, and a 32768 output-token ceiling shared by reasoning and content. A response that reaches the ceiling is reported as truncated, as in the upstream compiler, rather than retried; raise `MAX_OUTPUT_TOKENS` or split the task if it recurs; image analysis retains its configurable reasoning setting. There is no call or token budget gate; the per-call ceiling above is the only limit.
-
-Download official inputs without model calls:
+Download the official requirements and reference images without model calls:
 
 ```bash
-uv run scripts/fetch_bookstack.py --output ../materials/bookstack
+uv run scripts/fetch_bookstack.py --output ../benchmark/bookstack
 ```
 
-Only the team leader uploads the agent source ZIP and runs original `arc-bench-web--bookstack`. Local application snapshots are debugging artifacts, not agent submissions.
-
-The leader can generate the submission directly after pulling this branch, with no model calls or local credentials:
+Score a generated application with the platform's published acceptance tests (downloaded on demand, saved under `input/official/`):
 
 ```bash
-python3 scripts/package_agent.py --commit 50f70ec53c62567c62d096ebddf7f80daed1dc62 --output ../bookstack-submission/agent.zip
+uv run scripts/run_official_tests.py outputs/demo --task arc-bench-lite--bookstack
 ```
 
-See [the leader handoff](experiments/bookstack/2026-11-05-组长提交说明.md) for branch setup, archive checksums, and upload details.
+Only the team leader uploads to ARC-Bench. Package the agent source from a fixed commit; the archive contains tracked files only, so `.env`, `outputs/` and other local files are excluded:
 
-The 2026-11-05 continuation now passes backend 46/46, UI 24/24 and E2E 13/13 after documented manual assistance. See [the continuation record](experiments/bookstack/2026-11-05-继续本地验证.md) and [verification summary](experiments/bookstack/continued-20261105/summary.json). This is not a clean unattended compilation or an official platform result.
+```bash
+python3 scripts/package_agent.py --commit <commit> --output agent.zip
+```
+
+This repository keeps code and milestone summaries only. Each verified milestone is summarised in Chinese under [`milestones/`](milestones/); day-to-day experiment logs stay outside the repository. The latest milestone is [Lite BookStack 12/12](milestones/2026-11-13-lite-bookstack-12of12.md).
