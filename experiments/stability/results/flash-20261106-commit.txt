@@ -1,5 +1,0 @@
-0a2d1f4
-MODEL=deepseek-flash VISUAL_MODEL=deepseek-flash MODEL_REASONING=low VISUAL_REASONING=low MAX_OUTPUT_TOKENS=8192
-web-r2 rerun: bec625b reuse _web-r2-proxy-error requirements
-note: web-r2 rerun predates 0bfd717 (empty-body retry)
-web-r1 rerun: fff768a reuse _web-r1-proxy-error requirements

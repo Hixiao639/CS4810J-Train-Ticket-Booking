@@ -1,6 +1,0 @@
-install_dependencies with npm --engine-strict and template engines ">=22.12.0 <25"; npm cache warm.
-fresh-node22             node=v22.23.2 seconds=6.8 installed
-fresh-node26             node=v26.10.0 seconds=2.1 failed: EBADENGINE Required {"node":">=22.12.0 <25"}
-installed22-then-node26  node=v26.10.0 seconds=0.4 failed: EBADENGINE Required {"node":">=22.12.0 <25"}
-Before: template engines ">=22.12.0"; Node 26 only warned (EBADENGINE better-sqlite3@12.2.0 requires 20.x||22.x||23.x||24.x),
-then node-gyp rebuild failed (template-node26.log). better-sqlite3 loads and queries under Node 22 after the strict install.

@@ -1,9 +1,0 @@
-{
-  "stage": "02",
-  "calls": 13,
-  "tokens": 24727,
-  "missing_related_fields_feedback": 5,
-  "elapsed_seconds": 76.1,
-  "status": "GREEN",
-  "scope": "stage only; no end-to-end performance claim"
-}
