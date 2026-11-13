@@ -83,3 +83,20 @@ class NavigationLandmarkTest(unittest.TestCase):
             'header-nav': {'type': 'container', 'parent': 'root', 'prop': {'role': 'navigation'}},
             'breadcrumb': {'type': 'container', 'parent': 'root', 'prop': {}}}
         self.assertEqual(landmark_issues(design(elements)), {})
+
+
+class AuthorNamedRoleTest(unittest.TestCase):
+    def test_a_status_without_a_label_is_rejected(self):
+        elements = ROOT | {'notice': {'type': 'container', 'parent': 'root', 'prop': {'role': 'status'}}}
+        self.assertEqual(landmark_issues(design(elements)), {'detail': {'unnamed_roles': ['notice']}})
+
+    def test_a_labelled_dialog_and_templated_status_are_accepted(self):
+        elements = ROOT | {
+            'editor': {'type': 'container', 'parent': 'root', 'prop': {'role': 'dialog', 'label': 'Note editor'}},
+            'notice': {'type': 'container', 'parent': 'root', 'data': ['book.title'],
+                       'prop': {'role': 'status', 'label': '{title}'}}}
+        self.assertEqual(landmark_issues(design(elements)), {})
+
+    def test_an_unnamed_navigation_is_still_accepted(self):
+        elements = ROOT | {'nav': {'type': 'container', 'parent': 'root', 'prop': {'role': 'navigation'}}}
+        self.assertEqual(landmark_issues(design(elements)), {})

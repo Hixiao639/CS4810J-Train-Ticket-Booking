@@ -29,9 +29,14 @@ references through real elements, not a screenshot background in place of contro
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
 Honour the designed landmark roles: a container with prop.role="navigation" renders as the
-page's single navigation landmark, and a container with prop.role="region" carries
-aria-label=prop.label so its accessible name is the designed label. A container without
-prop.role is an ordinary div. Do not promote a breadcrumb, a toolbar or a card to a
+page's single navigation landmark, and any element with another prop.role (region, dialog,
+status, group, timer, ...) renders role=prop.role with aria-label=prop.label, resolving a
+{field} template from its data. Those roles take their accessible name only from
+aria-label, never from their text, so the label is required even when the visible text
+says the same words. Designed states render as attributes in both values:
+prop.pressed -> aria-pressed, prop.expanded -> aria-expanded, prop.current ->
+aria-current, prop.selected -> aria-selected, prop.checked -> aria-checked; a
+{var: NAME} state reads data[NAME]. A container without prop.role is an ordinary div. Do not promote a breadcrumb, a toolbar or a card to a
 navigation landmark because it happens to hold links: a page with two navigation
 landmarks makes every locator that filters the navigation match two elements.
 Respect prop.visible booleans, equals and not_equals variable rules, and original visible text.

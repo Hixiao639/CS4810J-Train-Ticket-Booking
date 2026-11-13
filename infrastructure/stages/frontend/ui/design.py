@@ -102,6 +102,23 @@ plain container and do not mark them. Likewise give a region that a test address
 name prop.role = "region" and copy that name into prop.label; a region's accessible
 name comes from that label, not from a heading inside it.
 
+A requirement that writes "Name"(role=ROLE) declares the role and accessible name a test
+locates. Record a container's declared role in prop.role (region, dialog, status, group,
+timer, tabpanel, article, ...) with the declared name in prop.label. These roles take
+their accessible name only from the author: a status, dialog or region whose name is not
+in prop.label has no name, even when its text says the right words, and
+getByRole("status", { name }) finds nothing. A name that changes with state is a
+template of the element's own data: a status showing archive.status has
+label "{status}", so its name follows the message ("Note archived", then
+"Action undone"). Controls keep their element type for the role: button, link, input,
+checkbox, select.
+
+A declared state is part of the same contract. Record it on the element as prop.pressed,
+prop.expanded, prop.current, prop.selected or prop.checked, either a boolean or
+{var: VARIABLE_NAME} for a state that follows the element's own data. A toggle button
+whose requirement says pressed=true/false records prop.pressed; the generated element
+exposes the matching aria-* attribute in both states.
+
 REACHING A PAGE
 Design the control that opens each page, on the page a person uses it from. When a
 scenario begins by acting on a page and ends on another page, both pages belong to the
@@ -217,6 +234,15 @@ class DisplayTestError(ValueError):
                 "array, put an item element under the list and template its children with field names."}
 
 
+# Roles whose accessible name never comes from their content (WAI-ARIA "name from
+# author"). A test that locates one by name needs the name in prop.label. navigation is
+# left out: a page has one, and tests reach it without a name as often as with one.
+AUTHOR_NAMED_ROLES = {"region", "dialog", "alertdialog", "status", "group", "radiogroup", "timer",
+    "tabpanel", "article", "form", "log", "toolbar", "search", "table", "tablist", "listbox", "menu"}
+STATE_PROPS = {"pressed": "aria-pressed", "expanded": "aria-expanded", "current": "aria-current",
+    "selected": "aria-selected", "checked": "aria-checked"}
+
+
 class LandmarkError(ValueError):
     """Accessible roles are part of the contract a test sees; duplicates break strict locators."""
     def __init__(self, issues):
@@ -226,7 +252,10 @@ class LandmarkError(ValueError):
                 "prop.role=\"navigation\". A second level-1 heading with the same text makes a role-and-name "
                 "locator match two elements. A breadcrumb repeats the site navigation's destinations, so "
                 "marking it as navigation gives the page two navigation landmarks that both contain the "
-                "same link; leave breadcrumbs unmarked, as plain containers."}
+                "same link; leave breadcrumbs unmarked, as plain containers. An element listed under "
+                "unnamed_roles has a role whose accessible name comes only from prop.label: add the name "
+                "the requirement declares, or a template of the element's own data such as \"{status}\" "
+                "when the name follows a changing message."}
 
 
 def landmark_issues(design: dict) -> dict:
@@ -244,11 +273,17 @@ def landmark_issues(design: dict) -> dict:
     filters the navigation by a shared link matches two landmarks and the click fails.
     The design records the choice in prop.role, so the generator can render only the
     marked container as a landmark.
+
+    Finally, a role such as status, dialog or region takes its accessible name only
+    from the author. Designed without prop.label it renders unnamed, and a test that
+    locates it by role and name finds nothing however its text reads: a Keep Lite run
+    lost three of eleven official tests to an unnamed "Note archived" status.
     """
     issues = {}
     for pid in design["pages"]:
         counts = {}
         marked = []
+        unnamed = []
         for uid, node in page_elements(design, pid).items():
             prop = node.get("prop", {})
             if node.get("type") == "heading" and prop.get("level") == 1:
@@ -257,12 +292,16 @@ def landmark_issues(design: dict) -> dict:
                     counts[name] = counts.get(name, 0) + 1
             if prop.get("role") == "navigation":
                 marked.append(uid)
+            if prop.get("role") in AUTHOR_NAMED_ROLES and not (isinstance(prop.get("label"), str) and prop["label"].strip()):
+                unnamed.append(uid)
         duplicated = [name for name, count in counts.items() if count > 1]
         problem = {}
         if duplicated:
             problem["duplicate_level_1_headings"] = duplicated
         if len(marked) > 1:
             problem["navigation_containers"] = marked
+        if unnamed:
+            problem["unnamed_roles"] = unnamed
         if problem:
             issues[pid] = problem
     return issues
