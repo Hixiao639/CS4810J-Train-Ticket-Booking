@@ -147,8 +147,11 @@ class CompilerCLI(unittest.TestCase):
             output = root / 'output'
             with patch.object(main, 'Compiler') as cls:
                 main.main([str(source), '--output-dir', str(output), '--model-log'])
-            cls.assert_called_once_with(source.resolve(), output.resolve(), model_log=True, port=3000)
+            # The platform's call: a full compile with no per-pass snapshots.
+            cls.assert_called_once_with(source.resolve(), output.resolve(), model_log=True, port=3000,
+                snapshots=False)
             cls.return_value.compile.assert_called_once_with()
+            cls.return_value.resume.assert_not_called()
             self.assertFalse(output.exists())
             args = main.parse_args([str(source), '--output-dir', str(output)])
             self.assertEqual(args.requirement_path, source.resolve())

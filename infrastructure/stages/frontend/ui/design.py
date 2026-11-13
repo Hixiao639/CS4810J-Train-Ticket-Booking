@@ -1,10 +1,16 @@
 """Canonical UI/data records and incremental design updates."""
 
 from copy import deepcopy
+import re
 
 
 
 INSTRUCTIONS = """Design a complete UI and its frontend data for the current requirement.
+Use durable route identity for persisted detail/editor pages. If an item name is unique
+only inside a parent, include both parent and item identity in the route. Each route
+parameter must match, ignoring case and punctuation, exactly one variable used by that
+page's own elements (e.g. :itemTitle for item.title, :pageBookName for page.book.name);
+the host restores that variable from the URL on reload.
 The result is consumed by a component generator: page metadata alone cannot produce
 any controls. Design the actual element tree and variables, not just pages or fixtures.
 Use requirement scenarios and visual references as evidence; reuse retrieved UI records
@@ -34,8 +40,18 @@ container, form, input, checkbox, select, button, text, heading, link, list, ite
 alert or table. mode is an array containing user_read and/or user_write, or [].
 data is an array of VARIABLE NAMES, not variable objects. prop contains static text,
 label, placeholder, input_type, options, style, href, alt or heading level. Optional
-prop.visible is a boolean or {var:VARIABLE_NAME, equals:VALUE}. Express business
-behavior through triggers later, not expression strings embedded in props.
+prop.visible is a boolean, {var:VARIABLE_NAME, equals:VALUE} or
+{var:VARIABLE_NAME, not_equals:VALUE}. An error or result shown only when its message
+is present uses not_equals with the empty value: {var:"form.error", not_equals:""}.
+Express business behavior through triggers later, not expression strings embedded in props.
+
+LISTS AND TEXT TEMPLATES
+To show each record of an array variable, put one element of type item under a list;
+the item and its descendants list that array in data. Their text, label and placeholder
+props name record fields in braces: {title}, never {item.title}. Outside an item, {name}
+is the last segment of a scalar variable in the element's own data ({title} for
+book.title). Display tests replace templates from fixtures, so each fixture record must
+supply the fields its templates use.
 
 pages maps PAGE IDs to {name, route, root, images, fixtures}. route is a URL path, root
 is an ELEMENT ID, images lists supplied image IDs. fixtures maps display-state names
@@ -59,6 +75,50 @@ The host synchronizes native input/change values for user_write bindings. UI has
 DB obligations or DB field-mapping model. Preserve visible labels in their original
 language. Images describe layout and style, not hidden business logic.
 
+ROLE AND NAME
+Automated acceptance tests locate elements by role and accessible name, so the role a
+record implies is part of the contract. The role follows what the element IS, not what
+it does when clicked:
+
+- Navigation entries are links. A site navigation, a breadcrumb and any entry that
+  identifies a destination keep role "link", including an application page such as
+  Books or a book's own entry. Turning them into buttons breaks every test that reaches
+  the page through navigation.
+- Actions on the current record are buttons: Save, Cancel, Edit, Delete, New Page.
+  These operate on what is already on screen rather than naming a destination, and a
+  test addresses them by role button.
+
+Give an input the label the requirement text names for it (Name, Description, Tags),
+not a qualified variant such as "Book Tags": the qualifier belongs to the surrounding
+container, and the label is matched exactly. A placeholder that repeats the label helps
+nothing and is not a substitute for it. Design one level-1 heading per page; a card
+heading that repeats the page title is level 2 or omitted.
+
+A page has at most ONE navigation container, and it is the site navigation. Mark that
+container prop.role = "navigation". A breadcrumb bar is a container, not navigation:
+it repeats destinations the site navigation already lists, and a test that filters the
+navigation by one of those links then matches two landmarks. Leave breadcrumbs as a
+plain container and do not mark them. Likewise give a region that a test addresses by
+name prop.role = "region" and copy that name into prop.label; a region's accessible
+name comes from that label, not from a heading inside it.
+
+REACHING A PAGE
+Design the control that opens each page, on the page a person uses it from. When a
+scenario begins by acting on a page and ends on another page, both pages belong to the
+requirement, and the action has to exist on the first one: an editor or a delete
+confirmation is opened by a control on the page that shows the record. Do not design a
+destination page and assume its route makes it reachable. Record the destination in that
+control's prop.destination as the destination page's root ELEMENT ID; the interaction
+stage binds a trigger from that record and cannot infer it from a URL.
+
+NAVIGATION AND EMPTINESS
+An acceptance test asserts that a named region is visible, and an element with no
+content has no box: a list region designed with an empty default fixture must still
+occupy layout space, so the page keeps a visible area for it rather than collapsing to
+zero height when the collection is empty. The generated page must reserve that space
+instead of letting the region disappear. It must also expose the designed label, since
+the region is located by its name.
+
 The complete example below demonstrates the final response, not an intermediate page
 summary. Replace its IDs, labels and state with the current requirement's evidence.
 """
@@ -74,6 +134,170 @@ class UIResponseError(ValueError):
         self.feedback = {"response_template": OUTPUT_TEMPLATE,
             "missing_sections": [key for key in OUTPUT_TEMPLATE if not isinstance(proposal, dict) or key not in proposal],
             "repair": "Write the missing variable and element records in the FINAL JSON, not just in reasoning. Return bindings and elements FIRST, then pages, requirement_ui and step_ui as five sibling root keys. A new page needs its root and controls, their variable definitions and actual scenario associations. Do not repeat the rejected pages-only answer or merely add empty maps for a new page."}
+
+
+class UndefinedBindingError(ValueError):
+    """Element data and visibility rules must name defined variables; tests read their values."""
+    def __init__(self, undefined, bindings):
+        super().__init__(f"Elements reference undefined bindings: {undefined}")
+        self.feedback = {"undefined_references": undefined, "defined_bindings": sorted(bindings),
+            "repair": "Every element data entry and prop.visible.var must be an exact key of bindings, "
+                "either already defined or defined in this response. Add the missing binding records "
+                "or use an existing name. A dotted name such as a.b is one whole variable name, not a "
+                "path into an object binding a."}
+
+
+def undefined_bindings(design: dict) -> dict:
+    """Map element IDs to the variable names they use that have no binding record."""
+    undefined = {}
+    for uid, node in design["elements"].items():
+        names = list(node.get("data", []))
+        rule = node.get("prop", {}).get("visible")
+        if isinstance(rule, dict):
+            names.append(rule.get("var"))
+        missing = [name for name in names if name not in design["bindings"]]
+        if missing:
+            undefined[uid] = missing
+    return undefined
+
+
+EMPTY_VALUES = ("", None, [], {})
+
+
+class VisibilityRuleError(ValueError):
+    """Display tests evaluate prop.visible; reject rules they cannot read or that hide an element's own content."""
+    def __init__(self, issues):
+        super().__init__(f"Invalid visibility rules: {issues}")
+        self.feedback = {"visibility_rules": issues,
+            "repair": "prop.visible is true, false, {var, equals: VALUE} or {var, not_equals: VALUE}, with "
+                "exactly one of equals or not_equals. An element that displays a variable must not be shown "
+                "only when that variable is empty: an error alert for form.error uses "
+                "{var: \"form.error\", not_equals: \"\"}, so it is hidden by default and shown when a "
+                "message is set."}
+
+
+def visibility_issues(design: dict) -> dict:
+    """Map element IDs to malformed rules or rules that show the element only when its own data is empty."""
+    issues = {}
+    for uid, node in design["elements"].items():
+        rule = node.get("prop", {}).get("visible", True)
+        if isinstance(rule, bool):
+            continue
+        if not isinstance(rule, dict) or not isinstance(rule.get("var"), str) or \
+                len({"equals", "not_equals"} & set(rule)) != 1:
+            issues[uid] = {"rule": rule, "problem": "malformed"}
+        elif "equals" in rule and rule["var"] in node.get("data", []) and rule["equals"] in EMPTY_VALUES:
+            issues[uid] = {"rule": rule, "problem": f"shown only when its own data {rule['var']} is empty"}
+    return issues
+
+
+class RouteBindingError(ValueError):
+    """The runtime restores route identity only into a uniquely named variable of that page."""
+    def __init__(self, issues):
+        super().__init__(f"Route parameters without a unique page variable: {issues}")
+        self.feedback = {"route_parameters": issues,
+            "repair": "Name each route parameter after the variable that holds that identity on the same "
+                "page, ignoring case and punctuation: :pageBookName for page.book.name, :itemTitle for "
+                "item.title. Exactly one variable used by the page's elements may match. On reload the "
+                "host writes the URL value into that variable; a parameter matching only another page's "
+                "variable leaves this page with its default sample."}
+
+
+class DisplayTestError(ValueError):
+    """Step 10 freezes display tests rendered from the design; reject designs it cannot render."""
+    def __init__(self, issues):
+        super().__init__(f"Display tests cannot be generated for pages: {issues}")
+        self.feedback = {"unrenderable_pages": issues,
+            "repair": "Fix each listed page. An item element repeats over at most one array variable on "
+                "its own data, and an item may not sit inside another repeating item; flatten nested lists "
+                "into one array of item records, or show the inner list on its own page or in a non-item "
+                "element. A {name} in text, label or placeholder is replaced from fixture values: inside an "
+                "item it is a field of the current record ({title}, never {item.title}); elsewhere it is the "
+                "last segment of a scalar variable in the element's own data. To show each record of an "
+                "array, put an item element under the list and template its children with field names."}
+
+
+class LandmarkError(ValueError):
+    """Accessible roles are part of the contract a test sees; duplicates break strict locators."""
+    def __init__(self, issues):
+        super().__init__(f"Ambiguous page landmarks or headings: {issues}")
+        self.feedback = {"landmark_issues": issues,
+            "repair": "A page needs one heading per text and level, and at most one container with "
+                "prop.role=\"navigation\". A second level-1 heading with the same text makes a role-and-name "
+                "locator match two elements. A breadcrumb repeats the site navigation's destinations, so "
+                "marking it as navigation gives the page two navigation landmarks that both contain the "
+                "same link; leave breadcrumbs unmarked, as plain containers."}
+
+
+def landmark_issues(design: dict) -> dict:
+    """Report pages whose landmarks a role-and-name locator cannot disambiguate.
+
+    Two shapes break a locator on the rendered page.
+
+    A page has one document title. When two level-1 headings carry the same template,
+    the page exposes two elements with the same role and name, so a strict locator on
+    either one matches both and every assertion on it fails. Lower levels are not
+    counted: repeated section headings do not share the document's identity.
+
+    A page also has one site navigation. A breadcrumb repeats the destinations that
+    navigation already lists, so if both are marked as navigation, a locator that
+    filters the navigation by a shared link matches two landmarks and the click fails.
+    The design records the choice in prop.role, so the generator can render only the
+    marked container as a landmark.
+    """
+    issues = {}
+    for pid in design["pages"]:
+        counts = {}
+        marked = []
+        for uid, node in page_elements(design, pid).items():
+            prop = node.get("prop", {})
+            if node.get("type") == "heading" and prop.get("level") == 1:
+                name = prop.get("text")
+                if isinstance(name, str):
+                    counts[name] = counts.get(name, 0) + 1
+            if prop.get("role") == "navigation":
+                marked.append(uid)
+        duplicated = [name for name, count in counts.items() if count > 1]
+        problem = {}
+        if duplicated:
+            problem["duplicate_level_1_headings"] = duplicated
+        if len(marked) > 1:
+            problem["navigation_containers"] = marked
+        if problem:
+            issues[pid] = problem
+    return issues
+
+
+def binding_key(name: str) -> str:
+    """Route parameters and variables match on letters and digits only; the runtime uses the same rule."""
+    return re.sub(r"[^a-zA-Z0-9]", "", name).lower()
+
+
+def route_parameters(route: str) -> list[str]:
+    return re.findall(r"(?::|\{)([A-Za-z_][A-Za-z0-9_]*)", route)
+
+
+def page_variables(design: dict, pid: str) -> list[str]:
+    """Variables shown or tested by one page, in the scope the runtime uses for its route identity."""
+    names = set()
+    for node in page_elements(design, pid).values():
+        names.update(node.get("data", []))
+        rule = node.get("prop", {}).get("visible")
+        if isinstance(rule, dict):
+            names.add(rule.get("var"))
+    return sorted(name for name in names if name in design["bindings"])
+
+
+def route_binding_issues(design: dict) -> dict:
+    issues = {}
+    for pid, page in design["pages"].items():
+        variables = page_variables(design, pid)
+        unmatched = {name: [var for var in variables if binding_key(var) == binding_key(name)]
+            for name in route_parameters(page.get("route", ""))}
+        unmatched = {name: found for name, found in unmatched.items() if len(found) != 1}
+        if unmatched:
+            issues[pid] = {"route": page["route"], "parameter_matches": unmatched, "page_variables": variables}
+    return issues
 
 
 def empty_design() -> dict:
@@ -108,16 +332,63 @@ def owners(design: dict, pid: str) -> list[str]:
 
 
 def visible(design: dict, uid: str, values: dict) -> bool:
-    """Evaluate the supported static/variable-equality visibility rule using the supplied display values."""
+    """Evaluate static, equals and not_equals visibility rules on the element and its ancestors."""
     visited = set()
     while uid is not None and uid not in visited and uid in design["elements"]:
         visited.add(uid)
         node = design["elements"][uid]
         rule = node.get("prop", {}).get("visible", True)
-        if rule is False or (isinstance(rule, dict) and values.get(rule.get("var")) != rule.get("equals")):
+        if rule is False:
             return False
+        if isinstance(rule, dict):
+            value = values.get(rule.get("var"))
+            if ("not_equals" in rule and value == rule["not_equals"]) or \
+                    ("not_equals" not in rule and value != rule.get("equals")):
+                return False
         uid = node.get("parent")
     return True
+
+
+FIELD_TYPES = {"input", "select", "checkbox"}
+
+
+def align_field_placeholders(design: dict) -> list[dict]:
+    """Copy a field's placeholder to every same-labelled field that leaves it out.
+
+    Create and edit forms present the same record, and a test that reaches a field by
+    its placeholder on one form reaches it the same way on the other. Designs are
+    produced one requirement at a time, so the form designed later often drops the
+    placeholder the earlier one carried: in three of four BookStack Lite runs the page
+    editor had "Page title" as a label but no placeholder, and the published
+    "Reopen page editor" test, which looks the field up by placeholder, failed.
+
+    A field qualifies when another field with the same label has a non-empty
+    placeholder and this one has none (absent, None or ""). Only the first placeholder
+    seen for a label is used, and a label that carries two different non-empty
+    placeholders is left alone: that is a deliberate choice, not an omission. Fields
+    without a label are skipped, since nothing ties them to a counterpart. Returns what
+    changed so the caller can record it.
+    """
+    seen = {}
+    conflicting = set()
+    for node in design["elements"].values():
+        prop = node.get("prop", {})
+        label, placeholder = prop.get("label"), prop.get("placeholder")
+        if node.get("type") not in FIELD_TYPES or not isinstance(label, str) or not label:
+            continue
+        if isinstance(placeholder, str) and placeholder:
+            if seen.setdefault(label, placeholder) != placeholder:
+                conflicting.add(label)
+    changes = []
+    for uid, node in design["elements"].items():
+        prop = node.setdefault("prop", {})
+        label = prop.get("label")
+        if node.get("type") not in FIELD_TYPES or label not in seen or label in conflicting:
+            continue
+        if not prop.get("placeholder"):
+            prop["placeholder"] = seen[label]
+            changes.append({"element": uid, "label": label, "placeholder": seen[label]})
+    return changes
 
 
 def normalize_design(design, tree):
@@ -133,6 +404,7 @@ def normalize_design(design, tree):
     for kind, expected in (("requirements", tree.requirements), ("steps", tree.steps)):
         for identity in expected:
             design[kind].setdefault(identity, [])
+    align_field_placeholders(design)
     return design
 
 
@@ -144,4 +416,25 @@ def apply_proposal(design, proposal, rid, tree):
     updated["requirements"][rid] = proposal["requirement_ui"]
     updated["steps"].update(deepcopy(proposal["step_ui"]))
     normalize_design(updated, tree)
+    undefined = undefined_bindings(updated)
+    if undefined:
+        raise UndefinedBindingError(undefined, updated["bindings"])
+    rules = visibility_issues(updated)
+    if rules:
+        raise VisibilityRuleError(rules)
+    landmarks = landmark_issues(updated)
+    if landmarks:
+        raise LandmarkError(landmarks)
+    issues = route_binding_issues(updated)
+    if issues:
+        raise RouteBindingError(issues)
+    from infrastructure.stages.frontend.ui.testing import existence_suite  # testing imports this module
+    unrenderable = {}
+    for pid in updated["pages"]:
+        try:
+            existence_suite(updated, pid)
+        except ValueError as error:
+            unrenderable[pid] = str(error)
+    if unrenderable:
+        raise DisplayTestError(unrenderable)
     return updated

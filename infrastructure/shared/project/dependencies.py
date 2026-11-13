@@ -12,9 +12,11 @@ def install_dependencies(output_dir: Path) -> None:
     if not (output_dir / "package.json").is_file():
         raise ValueError("Run 00_project_initialization.py before installing project dependencies")
     command = npm_command()
-    print(f"Installing dependencies in {output_dir}: npm install --include=dev --no-audit --no-fund", flush=True)
+    # Without engine-strict an unsupported Node only warns, then better-sqlite3's native build fails late.
+    arguments = ["install", "--include=dev", "--no-audit", "--no-fund", "--engine-strict"]
+    print(f"Installing dependencies in {output_dir}: npm {' '.join(arguments)}", flush=True)
     with start_process(
-        [*command, "install", "--include=dev", "--no-audit", "--no-fund"],
+        [*command, *arguments],
         cwd=output_dir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace", bufsize=1,
     ) as process:

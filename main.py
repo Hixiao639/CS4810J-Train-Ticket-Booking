@@ -20,6 +20,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Show detailed model I/O and save per-call prompt/response logs; usage and timing are always shown")
     parser.add_argument("--port", type=int, default=3000,
         help="Default generated backend port and frontend API proxy target (default: 3000)")
+    parser.add_argument("--snapshots", action="store_true",
+        help="After every pass, copy the output to <output>.snapshots/<pass>/ so later runs can resume")
+    parser.add_argument("--resume-from", metavar="PASS",
+        help="Start at this pass (e.g. 10) using --resume-source's results for every earlier pass")
+    parser.add_argument("--resume-source", type=Path, metavar="DIR",
+        help="Earlier output directory, or one of its snapshots, to resume from")
     args = parser.parse_args(argv)
     try:
         if not 1 <= args.port <= 65535:
@@ -32,6 +38,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             raise ValueError(f"Missing requirement document: {args.requirement_path / 'requirements.yaml'}")
         if args.output_dir.exists() and not args.output_dir.is_dir():
             raise ValueError(f"Output must be a directory: {args.output_dir}")
+        if (args.resume_from is None) != (args.resume_source is None):
+            raise ValueError("--resume-from and --resume-source must be given together")
     except (OSError, ValueError) as error:
         parser.error(str(error))
     return args
@@ -40,18 +48,30 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     configure_console()
     args = parse_args(argv)
-    compiler = Compiler(args.requirement_path, args.output_dir, model_log=args.model_log, port=args.port)
+    # A resumed run always snapshots, so its own passes can seed the next comparison.
+    compiler = Compiler(args.requirement_path, args.output_dir, model_log=args.model_log, port=args.port,
+        snapshots=args.snapshots or args.resume_from is not None)
     try:
-        compiler.compile()
+        if args.resume_from is not None:
+            compiler.resume(args.resume_source, args.resume_from)
+        else:
+            compiler.compile()
     except KeyboardInterrupt:
         print(f"Compilation interrupted at {compiler.current_stage or 'startup'}.", file=sys.stderr)
         raise SystemExit(130)
     except Exception as error:
         print(f"Compilation failed at {compiler.current_stage or 'startup'}: {error}", file=sys.stderr)
-        raise SystemExit(0)
+        raise SystemExit(1)
     if compiler.report["status"] == "COMPLETED_WITH_FAILURES":
-        print(f"All passes completed. Report: {compiler.arc_dir / 'compilation.json'}", file=sys.stderr)
-        raise SystemExit(0)
+        report = compiler.arc_dir / "compilation.json"
+        if compiler.deployable:
+            # Every pass ran and the application still builds, so the platform can
+            # evaluate it. Unmet acceptance tests stay in the report; they are not a
+            # crash, and a nonzero exit would make the platform skip the application.
+            print(f"All passes completed with unmet acceptance checks. Report: {report}", file=sys.stderr)
+        else:
+            print(f"All passes completed but the application cannot be deployed. Report: {report}", file=sys.stderr)
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

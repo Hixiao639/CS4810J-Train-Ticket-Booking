@@ -49,6 +49,11 @@ def _record(event: str, **data) -> None:
             log.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def record_event(event: str, **data) -> None:
+    """Append a non-SDK event (for example a reasoning fallback) to model_calls.jsonl."""
+    _record(event, **data)
+
+
 def _message_text(message: dict) -> str:
     """Return message text verbatim, without the transport JSON envelope."""
     content = message.get("content")
@@ -101,7 +106,7 @@ def _http_response(response: httpx.Response) -> None:
 def http_client() -> httpx.Client:
     """Connect directly, retaining audit hooks and the SDK's transport limits."""
     from openai import DefaultHttpxClient
-    return DefaultHttpxClient(trust_env=False, timeout=httpx.Timeout(600),
+    return DefaultHttpxClient(trust_env=False, timeout=600,
         event_hooks={"request": [_http_request], "response": [_http_response]})
 
 
@@ -279,6 +284,9 @@ def invoke(client, arguments: dict):
     try:
         _record("request", arguments=arguments)
         started = monotonic()
+        # The SDK owns transport retries: its retry policy covers connection errors,
+        # 408, 409, 429 and every 5xx, and TextModel sets max_retries=2. Retrying here
+        # as well would multiply one outage into up to nine requests.
         response = client.chat.completions.create(**arguments)
         elapsed = monotonic() - started
         # Preserve the SDK envelope and untouched message content before any JSON repair.

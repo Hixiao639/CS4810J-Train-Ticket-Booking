@@ -142,7 +142,12 @@ class FrontendFlow(unittest.TestCase):
     def test_backend_regression_failure_returns_to_integration_repair(self):
         self.check_event_creation(backend_repair=True, backend_fails_once=True)
 
-    def check_event_creation(self, early_green=False, needs_repair=False, partial_batch=False, preexisting=False, backend_repair=False, backend_fails_once=False):
+    def test_page_rewrite_that_breaks_designed_structure_returns_to_repair(self):
+        # backend_repair makes the fake model rewrite page sources, which is the shape
+        # that turned a designed navigation link into a button in a real run.
+        self.check_event_creation(backend_repair=True, structure_fails_once=True)
+
+    def check_event_creation(self, early_green=False, needs_repair=False, partial_batch=False, preexisting=False, backend_repair=False, backend_fails_once=False, structure_fails_once=False):
         """Run the real orchestration with fake browser reports and model edits."""
         from unittest.mock import patch
         from infrastructure.shared.agent.files import FileWorkspace
@@ -209,7 +214,7 @@ class FrontendFlow(unittest.TestCase):
                             "frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"))
                     return {"edits": edits}
                 if partial_batch:
-                    self.assertIn("Create all supplied trigger files", payload["feedback"][0]["error"])
+                    self.assertIn("Create these trigger files", payload["feedback"][0]["error"])
                     missing = [path for path in task["implementation_paths"].values()
                         if payload["files"][path]["content"] is None]
                     self.assertEqual(len(missing), 1)
@@ -254,8 +259,17 @@ class FrontendFlow(unittest.TestCase):
         backend = deepcopy(self.backend)
         for aid, api in backend["apis"].items():
             api["signature"] = {"method": "POST", "path": "/api/" + aid, "name": aid}
+        # Page structure is checked by the real stage 10 suites. This orchestration test
+        # uses placeholder page sources, so it substitutes a passing structure check; the
+        # rejection path has its own test in test_page_regression.
+        structure = {"returncode": 0, "passed": 1, "failed": 0, "errors": [], "failures": [], "output": "page structure intact"}
+        broken = {"returncode": 1, "passed": 0, "failed": 1, "errors": [],
+            "failures": ['Expected: "link" Received: "button"'], "output": "designed role changed"}
+        structure_results = [broken, structure, structure, structure] if structure_fails_once else None
+        structure_check = Mock(side_effect=structure_results, return_value=structure)
         with patch.object(implementation, "install_dependencies"), \
                 patch.object(implementation, "E2EChecks", return_value=checks), \
+                patch.object(implementation, "page_regression", structure_check), \
                 patch.object(implementation, "BackendChecks", return_value=api_checks) as backend_checks:
             report = implementation.run_trigger_tdd(self.arc, self.tree, {"entities": {}},
                 backend, self.ui, self.interactions, {},
@@ -264,9 +278,15 @@ class FrontendFlow(unittest.TestCase):
         self.assertEqual(report["status"], "GREEN")
         self.assertEqual(set(implementation_calls[0]["task"]["implementation_paths"]),
             {"TR-COUNT", "TR-INPUT", "TR-SAVE"})
-        self.assertEqual(len(implementation_calls), 2 if needs_repair or partial_batch or backend_fails_once else 1)
-        self.assertEqual(report["requirements"]["REQ-A"]["implementation_turns"],
-            2 if needs_repair or partial_batch or backend_fails_once else 1)
+        extra = needs_repair or partial_batch or backend_fails_once or structure_fails_once
+        self.assertEqual(len(implementation_calls), 2 if extra else 1)
+        self.assertEqual(report["requirements"]["REQ-A"]["implementation_turns"], 2 if extra else 1)
+        if structure_fails_once:
+            # The first green E2E round was refused because a rewritten page lost its
+            # designed structure, and the repair round received that page by name.
+            feedback = implementation_calls[1]["feedback"][0]
+            self.assertIn("no longer matches its design", feedback["error"])
+            self.assertEqual(feedback["checks"]["ui"]["failed"], 1)
         if early_green:
             self.assertEqual(selected_path(self.output, "trigger", "TR-COUNT"), "frontend/src/deleted.ts")
         if preexisting:
@@ -276,10 +296,10 @@ class FrontendFlow(unittest.TestCase):
         self.assertIn("chosen/REQ-A.spec.ts", report["requirements"]["REQ-A"]["test_path"])
         # Three test-generation runs, one batch acceptance, final full regression;
         # failed batch acceptance adds exactly one repair regression.
-        self.assertEqual(checks.tests.call_count, 6 if needs_repair else 5)
-        self.assertEqual(checks.typecheck.call_count, 6 if needs_repair or backend_fails_once else 5)
+        self.assertEqual(checks.tests.call_count, 6 if needs_repair or structure_fails_once else 5)
+        self.assertEqual(checks.typecheck.call_count, 6 if needs_repair or backend_fails_once or structure_fails_once else 5)
         if backend_repair:
-            self.assertEqual(backend_checks.call_count, 3 if backend_fails_once else 2)
+            self.assertEqual(backend_checks.call_count, 3 if backend_fails_once or structure_fails_once else 2)
             self.assertTrue(all(call.args == (self.output.resolve(),) for call in backend_checks.call_args_list))
             self.assertTrue(all(call.args == (backend_suites,) for call in api_checks.tests.call_args_list))
             for path in ("frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"):
@@ -326,6 +346,31 @@ class FrontendFlow(unittest.TestCase):
         self.assertIsNone(files[paths["TR-COUNT"]]["content"])
         self.assertNotIn("frontend/src/unrelated.ts", files)
         self.assertFalse(files["frontend/src/ui-runtime.ts"]["writable"])
+
+    def test_feedback_supplies_the_page_that_navigates_to_a_failing_destination(self):
+        """A destination-page failure can be caused by the page holding its link.
+
+        The summary page is opened by a trigger whose source lives on the editor's
+        subtree. When the report names only the destination, following the element's
+        parents stops at the summary root, so the editor is never supplied and the model
+        repairs already-correct files.
+        """
+        from infrastructure.shared.project.entrypoints import remember_path
+        from infrastructure.shared.agent.context import SourceFiles
+        editor, summary = "frontend/src/screens/editor.tsx", "frontend/src/screens/summary.tsx"
+        remember_path(self.output, "page", "editor", editor)
+        remember_path(self.output, "page", "summary", summary)
+        save_text(self.output / editor, "export function Page() { return null; }")
+        save_text(self.output / summary, "export function Page() { return null; }")
+        # TR-SAVE on the editor navigates to UI-SUMMARY, which TR-COUNT serves on mount.
+        selected = SourceFiles(self.output, self.ui, design=self.interactions)
+        workspace = selected.workspace(triggers=["TR-COUNT"])
+        self.assertNotIn(editor, workspace.files)
+        selected.feedback(workspace, {"error": "UI-SUMMARY root is not visible",
+            "failures": ["Locator: getByTestId('UI-SUMMARY')", "Error: element(s) not found"]})
+        self.assertIn(editor, workspace.files)
+        self.assertIn(editor, workspace.writable)
+        self.assertIn(summary, workspace.files)
 
     def test_feedback_expands_page_dependencies_and_preserves_frozen_tests(self):
         """A locator/compiler error exposes repairable sources, never accepted tests."""
@@ -454,6 +499,108 @@ class FrontendFlow(unittest.TestCase):
         self.assertIn("UI-example-username", suite)
         self.assertIn("ExampleUser", suite)
 
+    def test_not_equals_alert_is_hidden_until_its_message_is_set(self):
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        proposal = {"bindings": {"form.error": binding("string", "", "Rejection message")},
+            "elements": {"UI-P": node("page", None),
+                "UI-ALERT": node("alert", "UI-P", ["form.error"], text="{error}", visible={"var": "form.error", "not_equals": ""})},
+            "pages": {"p": {"route": "/", "root": "UI-P", "fixtures": {"default": {}, "error": {"form.error": "Taken"}}}},
+            "requirement_ui": ["UI-P", "UI-ALERT"], "step_ui": {}}
+        suite = existence_suite(apply_proposal(empty_design(), proposal, "REQ-A", self.tree), "p")
+        default, error = suite.split('test("p / error')
+        self.assertIn('getByTestId("UI-ALERT")).not.toBeVisible()', default)
+        self.assertIn('getByTestId("UI-ALERT")).toBeVisible()', error)
+        self.assertIn("Taken", error)
+
+    def test_rules_that_hide_own_content_or_are_malformed_are_rejected(self):
+        from infrastructure.stages.frontend.ui.design import VisibilityRuleError
+        for rule, problem in (({"var": "form.error", "equals": ""}, "empty"),
+                ({"var": "form.error", "equals": "", "not_equals": ""}, "malformed"),
+                ({"var": "form.error"}, "malformed"), ("form.error", "malformed")):
+            with self.subTest(rule=rule):
+                proposal = {"bindings": {"form.error": binding("string", "", "Rejection message")},
+                    "elements": {"UI-P": node("page", None), "UI-ALERT": node("alert", "UI-P", ["form.error"], visible=rule)},
+                    "pages": {"p": {"route": "/", "root": "UI-P"}}, "requirement_ui": ["UI-P"], "step_ui": {}}
+                with self.assertRaises(VisibilityRuleError) as raised:
+                    apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+                self.assertIn(problem, raised.exception.feedback["visibility_rules"]["UI-ALERT"]["problem"])
+                self.assertIn("not_equals", raised.exception.feedback["repair"])
+
+    def test_undefined_element_binding_is_rejected_with_repair_feedback(self):
+        from infrastructure.stages.frontend.ui.design import UndefinedBindingError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        proposal = deepcopy(EXAMPLE)
+        proposal["elements"]["UI-example-search"] = node("input", "UI-example-header",
+            ["sidebar.query"], ["user_write"], label="Search", visible={"var": "sidebar.open", "equals": True})
+        with self.assertRaises(UndefinedBindingError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertEqual(caught.exception.feedback["undefined_references"],
+            {"UI-example-search": ["sidebar.query", "sidebar.open"]})
+        proposal["bindings"]["sidebar.query"] = binding("string", "", "Search text")
+        proposal["bindings"]["sidebar.open"] = binding("boolean", True, "Sidebar state")
+        design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn("UI-example-search", existence_suite(design, "example-home"))
+
+    def test_route_parameter_must_name_a_variable_of_its_own_page(self):
+        from infrastructure.stages.frontend.ui.design import RouteBindingError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        proposal = deepcopy(EXAMPLE)
+        proposal["pages"]["example-home"]["route"] = "/users/:userName"
+        with self.assertRaises(RouteBindingError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        issue = caught.exception.feedback["route_parameters"]["example-home"]
+        self.assertEqual(issue["parameter_matches"], {"userName": []})
+        self.assertIn("session.username", issue["page_variables"])
+        proposal["pages"]["example-home"]["route"] = "/users/{sessionUsername}"
+        design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertEqual(design["pages"]["example-home"]["route"], "/users/{sessionUsername}")
+
+    def test_design_that_step_10_cannot_render_is_returned_for_repair(self):
+        from infrastructure.stages.frontend.ui.design import DisplayTestError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        proposal = deepcopy(EXAMPLE)
+        proposal["bindings"]["shelves"] = binding("array", [{"name": "S"}], "Shelves")
+        proposal["bindings"]["shelf.books"] = binding("array", [{"name": "B"}], "Books on a shelf")
+        proposal["elements"]["UI-example-shelf"] = node("item", "UI-example-home", ["shelves"], ["user_read"])
+        proposal["elements"]["UI-example-book"] = node("item", "UI-example-shelf", ["shelf.books"], ["user_read"])
+        proposal["elements"]["UI-example-book-name"] = node("text", "UI-example-book", [], ["user_read"], text="{name}")
+        with self.assertRaises(DisplayTestError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn("Nested repeating items", caught.exception.feedback["unrenderable_pages"]["example-home"])
+        proposal["elements"]["UI-example-book"]["type"] = "container"
+        apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+
+    def test_display_text_must_resolve_from_fixture_values(self):
+        from infrastructure.stages.frontend.ui.design import DisplayTestError
+        from infrastructure.stages.frontend.ui.proposals import EXAMPLE
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        proposal = deepcopy(EXAMPLE)
+        proposal["bindings"]["books.list"] = binding("array", [{"title": "Book 5.1"}], "Books")
+        proposal["elements"]["UI-example-books"] = node("list", "UI-example-home", ["books.list"], ["user_read"])
+        # Platform run 0d5e039032ba: an array-bound child with an item.* template and no item element.
+        proposal["elements"]["UI-example-book-title"] = node("button", "UI-example-books", ["books.list"], ["user_read"], text="{item.title}")
+        with self.assertRaises(DisplayTestError) as caught:
+            apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn("{item.title}", caught.exception.feedback["unrenderable_pages"]["example-home"])
+        proposal["elements"]["UI-example-book"] = node("item", "UI-example-books", ["books.list"], ["user_read"])
+        proposal["elements"]["UI-example-book-title"].update(parent="UI-example-book", prop={"text": "{title}"})
+        design = apply_proposal(empty_design(), proposal, "REQ-A", self.tree)
+        self.assertIn('toContainText("Book 5.1")', existence_suite(design, "example-home"))
+
+    def test_playwright_global_errors_keep_web_server_stderr(self):
+        from infrastructure.stages.frontend.ui.testing import parse_playwright_result
+        report = {"suites": [], "stats": {"expected": 0, "unexpected": 0},
+            "errors": [{"message": "Error: Process from config.webServer was not able to start. Exit code: 1"}]}
+        crash = "[WebServer] Error: Cannot find module '../db/client.js'\n"
+        result = parse_playwright_result({"returncode": 1, "stdout": json.dumps(report),
+            "stderr": crash, "output": json.dumps(report) + crash}, include_files=True)
+        self.assertEqual(result["stderr"], crash)
+        self.assertIn("Cannot find module", result["output"])
+        passed = parse_playwright_result({"returncode": 0, "stdout": json.dumps({"suites": [], "stats": {"expected": 1}}),
+            "stderr": "noise", "output": ""})
+        self.assertNotIn("stderr", passed)
+
     def test_presentation_loader_has_no_report_policy(self):
         save_json(self.arc / "requirements.json", self.raw)
         save_json(self.arc / "visual_analysis.json", {})
@@ -482,6 +629,45 @@ class FrontendFlow(unittest.TestCase):
         self.assertEqual(trigger_obligations(result["triggers"]["T"], self.backend),
             {"read": ["Note.id", "Note.text"], "write": []})
         self.assertEqual(result["triggers"]["T"]["read"], ["form.text"])
+
+    def test_trigger_synthesis_records_a_displayed_value_its_page_never_reloads(self):
+        """A page showing a value another page writes records the missing reload.
+
+        The summary page displays summary.count but only a trigger on the editor writes
+        it, so the summary mount trigger that reloads it is dropped. This mirrors a detail
+        page showing saved metadata that only the create form ever writes.
+        """
+        from infrastructure.stages.frontend.triggers.synthesis import synthesize_triggers
+        interactions = deepcopy(self.interactions)
+        del interactions["triggers"]["TR-COUNT"]
+        interactions["requirements"]["REQ-C"] = []
+        interactions["triggers"]["TR-SAVE"]["write"].append("summary.count")
+
+        def generate(instructions, payload):
+            rid = payload["requirement"]["id"]
+            ids = interactions["requirements"][rid]
+            return {"triggers": {tid: interactions["triggers"][tid] for tid in ids},
+                "requirement_triggers": ids, "step_triggers": {}}
+
+        result = synthesize_triggers(self.arc, self.ui, self.tree, self.backend,
+            self.tree.requirements, Mock(generate_json=generate), Mock(), max_attempts=2)
+        # Recorded beside the design, not raised: an ambiguous shape must not fail design.
+        diagnosis = json.loads((self.arc / "trigger_reload_diagnosis.json").read_text())
+        self.assertEqual(diagnosis["summary"], ["summary.count"])
+        self.assertEqual(set(result), {"triggers", "requirements", "steps"})
+
+    def test_diagnosed_shape_also_matches_values_that_are_correctly_page_local(self):
+        """The finding cannot be an acceptance gate, so it must stay diagnostic.
+
+        A submit result written by the page's own click trigger has no `write` on that
+        page's entry trigger and is not persisted data; nothing in the design artifact
+        separates it from a genuinely missing reload.
+        """
+        from infrastructure.stages.frontend.triggers.design import unloaded_renderings
+        findings = unloaded_renderings(self.ui, self.interactions["triggers"])
+        self.assertEqual(findings, {"editor": ["form.error", "form.errorVisible"]})
+        # The editor's own submit trigger writes these, so behavior is correct.
+        self.assertIn("form.error", self.interactions["triggers"]["TR-SAVE"]["write"])
 
     def test_trigger_synthesis_only_retries_json_and_has_no_contract_pass(self):
         from infrastructure.stages.frontend.triggers.synthesis import synthesize_triggers
@@ -533,6 +719,21 @@ class FrontendFlow(unittest.TestCase):
         self.assertEqual(presentation_run_status(page_report), "REPAIR_REQUIRED")
         report["failures"] = ["E2E_BACKEND_ERROR: undeclared response"]
         with self.assertRaises(ValueError): test_run_status(report)
+
+
+    def test_select_options_name_the_visible_label_not_the_design_record(self):
+        """A designed option is {label, value}; Playwright's `name` takes a string or RegExp."""
+        from infrastructure.stages.frontend.ui.testing import existence_suite
+        design = {"pages": {"books": {"route": "/books", "root": "UI-BOOKS", "images": [], "fixtures": {"default": {}}}},
+            "elements": {"UI-BOOKS": node("page", None),
+                "UI-SORT": node("select", "UI-BOOKS", ["books.sort"], ["user_write"], label="Sort",
+                    options=[{"label": "Name", "value": "name"}, {"label": "Created", "value": "created"}])},
+            "bindings": {"books.sort": binding("string", "name", "Active sort order")},
+            "requirements": {"REQ-A": ["UI-BOOKS", "UI-SORT"]}, "steps": {}}
+        suite = existence_suite(design, "books")
+        self.assertIn('.getByRole("option", { name: "Name", exact: true })', suite)
+        self.assertIn('.getByRole("option", { name: "Created", exact: true })', suite)
+        self.assertNotIn('{"label"', suite)
 
 
 if __name__ == "__main__":

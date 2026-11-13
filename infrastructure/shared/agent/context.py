@@ -17,7 +17,7 @@ class SourceFiles:
     wiring, runtime interfaces, and accepted tests stay read-only.
     """
 
-    def __init__(self, output, ui=None, *, root="frontend/src", tests_root="frontend/tests"):
+    def __init__(self, output, ui=None, *, root="frontend/src", tests_root="frontend/tests", design=None):
         """Catalogue the layer once; newly created handlers are supplied explicitly."""
         self.output, self.root, self.tests_root = output, root, tests_root
         self.layer = root.split("/", 1)[0]
@@ -25,6 +25,8 @@ class SourceFiles:
         self.editable = set(editable_sources(output, root))
         self.tests = set(source_paths(output, tests_root))
         self.ui = ui or {"pages": {}, "elements": {}}
+        self.design = design or {"triggers": {}}
+        self._subtrees = {}
 
     def paths(self, kind, identities):
         """Return every selected target path, including missing indexed files for repair."""
@@ -76,6 +78,49 @@ class SourceFiles:
         workspace.files.update(references)
         return workspace
 
+    def navigating_pages(self, text):
+        """Return the pages a named page is entered from, so their sources are supplied.
+
+        A failure on a destination page can have its cause on the page that navigates
+        to it: a page list links to a detail page, but the link carries no stable
+        selector, so the click never reaches the trigger that opens it. The report names
+        only the destination, and following the element's parents upward stops at that
+        destination's own root, so the page holding the broken link is never supplied
+        and the model repeatedly repairs files that are already correct.
+        """
+        targets = set()
+        for pid, page in self.ui["pages"].items():
+            if page["root"] in text:
+                targets.add(page["root"])
+        if not targets:
+            return set()
+        owners = set()
+        for trigger in self.design.get("triggers", {}).values():
+            if not any(action.get("ui") in targets
+                    for action in trigger.get("action", []) if isinstance(action, dict)):
+                continue
+            source = trigger.get("source")
+            owners.add(source)
+        return {path for pid, page in self.ui["pages"].items()
+            for path in self.paths("page", [pid])
+            if page["root"] not in targets and any(
+                source in self._subtree(pid) for source in owners)}
+
+    def _subtree(self, pid):
+        """Element IDs in one page's subtree, computed once per page."""
+        cached = self._subtrees.get(pid)
+        if cached is not None:
+            return cached
+        selected = {self.ui["pages"][pid]["root"]}
+        while True:
+            expanded = selected | {uid for uid, node in self.ui["elements"].items()
+                if node.get("parent") in selected}
+            if expanded == selected:
+                break
+            selected = expanded
+        self._subtrees[pid] = selected
+        return selected
+
     def feedback(self, workspace, value):
         """Expose sources/tests named in failures and compact duplicated test-report output.
 
@@ -103,6 +148,7 @@ class SourceFiles:
         for pid in self.ui["pages"]:
             if f"frontend/tests/ui/{pid}.spec.ts" in text or f"tests/ui/{pid}.spec.ts" in text:
                 named.update(self.paths("page", [pid]))
+        named.update(self.navigating_pages(text))
         self.include(workspace, named)
         self.include(workspace, workspace.writable)
 

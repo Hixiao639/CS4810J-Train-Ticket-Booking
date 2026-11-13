@@ -52,6 +52,7 @@ def implementation_task(output, entry, console, label, salvage=None):
             "error": str(error), "turns": getattr(error, "turns", 0),
             "feedback": getattr(error, "feedback", None), "changed_files": sorted(changed),
             "deleted_files": sorted(changed - after.keys()), "salvaged": kept,
+            "stalled": bool(getattr(error, "stalled", False)),
             "archive": directory.relative_to(output).as_posix()}
         save_json(directory / "failure.json", failure)
         if not kept:

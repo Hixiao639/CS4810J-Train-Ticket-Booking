@@ -4,7 +4,7 @@ Compile `requirements.yaml` and reference images into a React + Express + SQLite
 
 ## Environment
 
-Install [Python 3.11+](https://www.python.org/downloads/), [Node.js 22.12+ with npm](https://nodejs.org/en/download), and [uv](https://docs.astral.sh/uv/getting-started/installation/). Ensure `node`, `npm`, and `uv` are available in your terminal; reopen it after installation.
+Install [Python 3.11+](https://www.python.org/downloads/), [Node.js 22.x (22.12 or newer) with npm](https://nodejs.org/en/download), and [uv](https://docs.astral.sh/uv/getting-started/installation/). Ensure `node`, `npm`, and `uv` are available in your terminal; reopen it after installation.
 
 Run from the repository root using your platform's shell.
 
@@ -80,3 +80,32 @@ npm start
 ```
 
 Open `http://localhost:3000` (or the port you selected).
+
+## Exit codes
+
+`main.py` runs every pass even when an earlier one reports unmet acceptance checks, then exits zero whenever the generated application still builds and can be served. The platform reads a nonzero agent exit as a crash and skips evaluating the generated application, so unmet acceptance tests stay in `.arc/compilation.json` and `.arc/frontend_e2e.json` rather than becoming a process failure.
+
+A failing exit code is reserved for results the platform cannot evaluate: a pass that raised (`FAILED` or `INTERRUPTED`), a recorded `npm run build` failure, or a command-line error. Read the reports to distinguish a crash from a partial result; the exit code alone no longer carries that distinction.
+
+
+## Benchmark tools and milestones
+
+Download the official requirements and reference images without model calls:
+
+```bash
+uv run scripts/fetch_bookstack.py --output ../benchmark/bookstack
+```
+
+Score a generated application with the platform's published acceptance tests (downloaded on demand, saved under `input/official/`):
+
+```bash
+uv run scripts/run_official_tests.py outputs/demo --task arc-bench-lite--bookstack
+```
+
+Only the team leader uploads to ARC-Bench. Package the agent source from a fixed commit; the archive contains tracked files only, so `.env`, `outputs/` and other local files are excluded:
+
+```bash
+python3 scripts/package_agent.py --commit <commit> --output agent.zip
+```
+
+This repository keeps code and milestone summaries only. Each verified milestone is summarised in Chinese under [`milestones/`](milestones/); day-to-day experiment logs stay outside the repository. The latest milestone is [Lite BookStack 12/12](milestones/2026-11-13-lite-bookstack-12of12.md).

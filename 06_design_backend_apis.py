@@ -116,7 +116,14 @@ requirement_apis lists APIs directly needed by this requirement. The union of th
 read arrays must equal its read obligation, and likewise for write arrays. Shared API
 updates must preserve coverage of earlier requirements. Effects can overlap across
 APIs and describe possible effects across branches, not unconditional per-call access.
+api_uses includes earlier requirements' obligations and complete assigned API ID lists;
+check their unions too when changing a shared API. Prefer a separate operation when
+sharing would force extra reads or writes into another requirement. Do not expand an
+operation with profile fields or side effects unsupported by its supplied obligations.
 Use requirement_apis=[] for requirements with no backend behavior and empty obligations.
+Every response, including a repair, must contain BOTH top-level keys: apis and
+requirement_apis. requirement_apis always describes the CURRENT requirement, even
+when correction.details refers to an earlier requirement affected by a shared update.
 Return only API definitions and requirement associations.
 """
 
@@ -156,7 +163,13 @@ def design_backend_apis(arc_dir: Path, pause: bool = False, top_k: int = 6, max_
         request = {
             "requirement": context, "obligations": required, "related_schema": related_schema,
             "retrieved_apis": retrieved["apis"], "api_inventory": list(candidates),
-            "api_uses": {aid: api_requirement_uses(tree, design["requirements"], aid)
+            "api_uses": {aid: [{**use,
+                "obligations": obligations["requirements"][use["id"]],
+                "requirement_apis": design["requirements"][use["id"]],
+                "assigned_api_obligations": {owner: {mode: design["apis"][owner][mode]
+                    for mode in ("read", "write")}
+                    for owner in design["requirements"][use["id"]]}}
+                for use in api_requirement_uses(tree, design["requirements"], aid)]
                 for aid in retrieved["apis"]},
         }
         def accept(response):

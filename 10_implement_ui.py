@@ -30,7 +30,7 @@ def implement_frontend_ui(input_dir: Path, arc_dir: Path, pause: bool = False,
             save_json(arc_dir / "ui_checks.json", report)
             print("No pages require implementation; no model calls, dependency installation or browser tests were run.", flush=True)
             return report
-        result = implement_ui(arc_dir, design, TextModel(), console, report, max_turns,
+        result = implement_ui(arc_dir, design, TextModel(implementation=True), console, report, max_turns,
             images=images, requirement_contexts=contexts)
         print(f"UI existence TDD {result['status']}. Checks: {arc_dir / 'ui_checks.json'}", flush=True)
         return result

@@ -11,7 +11,7 @@ from unittest.mock import patch
 import httpx
 from openai import OpenAI
 
-from infrastructure.shared.models.text import TextModel, reasoning_arguments
+from infrastructure.shared.models.text import TextModel, TruncatedOutput, reasoning_arguments
 from infrastructure.shared.models.vision import VisualModel
 from infrastructure.utils.presentation.console import DemoConsole, preview, show_panel, display_width, WaitingStatus
 from infrastructure.utils.presentation.logging import console_log
@@ -153,6 +153,33 @@ class ConsoleLogging(unittest.TestCase):
         self.assertIn("max_tokens", requests[2])
         self.assertEqual([record["status_code"] for record in records if record["event"] == "http_response"], [500, 400, 200])
 
+    def test_transport_retries_belong_to_the_sdk_alone(self):
+        """A 5xx is retried once by the client's own policy, not a second time by invoke.
+
+        An adapter retry on top of the SDK's turned one outage into up to nine
+        requests: the SDK already retries connection errors, 408, 409, 429 and 5xx,
+        and TextModel sets max_retries=2.
+        """
+        attempts = []
+        def handler(request):
+            attempts.append(request)
+            if len(attempts) == 1:
+                return httpx.Response(503, json={"error": {"message": "Model accounting or configuration is unavailable",
+                    "type": "model_proxy_error", "request_id": None}})
+            return httpx.Response(200, json=self.response('{"ok":true}'))
+        model = self.model(handler)
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
+            with console_log(Path(temporary)):
+                self.assertEqual(model.generate_json("Generate.", {}), {"ok": True})
+        self.assertEqual(len(attempts), 2)
+
+        attempts = []
+        model = self.model(lambda request: attempts.append(request) or httpx.Response(400, json={"error": {"message": "Bad input"}}))
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
+            with console_log(Path(temporary)), self.assertRaisesRegex(RuntimeError, "Bad input"):
+                model.generate_json("Generate.", {})
+        self.assertEqual(len(attempts), 1)
+
     def test_all_task_types_use_low_reasoning_on_the_wire(self):
         payloads = [{}, {"entity_name": "Note"},
             {"entity_name": "Note", "correction": {"error": "Invalid SQL"}},
@@ -232,8 +259,40 @@ class ConsoleLogging(unittest.TestCase):
     def test_length_feedback_explains_output_budget_instead_of_attempting_to_parse_partial_code(self):
         model = self.model(lambda request: httpx.Response(200, json=self.response('{"edits":[', finish="length")))
         model.max_output_tokens = 320000
-        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, r"finish_reason=length.*320000 tokens including reasoning"):
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError,
+                r"finish_reason=length; MAX_OUTPUT_TOKENS=320000\). Increase MAX_OUTPUT_TOKENS .* or implement smaller files"):
             model.generate_json("Implement", {"task": {}})
+
+    def test_truncation_is_reported_once_for_every_reasoning_mode(self):
+        # Upstream behavior: one call, then an error that names the budget and the two
+        # remedies. No reasoning-off retry, which paid twice for each truncation.
+        for mode in ("low", "high", "none", "provider"):
+            with self.subTest(mode=mode):
+                attempts = []
+                def handler(request):
+                    attempts.append(json.loads(request.content))
+                    return httpx.Response(200, json=self.response("", finish="length"))
+                model = self.model(handler)
+                model.name, model.reasoning = "deepseek-flash", mode
+                with TemporaryDirectory() as temporary, redirect_stdout(StringIO()) as printed:
+                    root = Path(temporary)
+                    with console_log(root), self.assertRaises(TruncatedOutput) as raised:
+                        model.generate_json("Implement", {"task": {}})
+                    events = [json.loads(line)["event"] for line in (root / "model_calls.jsonl").read_text().splitlines()]
+                self.assertEqual(len(attempts), 1)
+                self.assertNotIn("reasoning_fallback", events)
+                self.assertNotIn("retrying", printed.getvalue())
+                self.assertIn("implement smaller files", str(raised.exception))
+
+    def test_truncated_content_is_kept_for_file_salvage(self):
+        # The agent loop keeps complete file edits from a cut-off response, so the
+        # error carries the partial text even though the call is not retried.
+        content = '{"edits":[{"path":"a.ts","content":"x"},'
+        model = self.model(lambda request: httpx.Response(200, json=self.response(content, finish="length")))
+        model.name, model.reasoning = "deepseek-flash", "low"
+        with redirect_stdout(StringIO()), self.assertRaises(TruncatedOutput) as raised:
+            model.generate_json("Implement", {"task": {}})
+        self.assertEqual(raised.exception.content, content)
 
     def test_many_files_and_edits_are_not_limited_by_console_preview_caps(self):
         files = {f"frontend/src/part-{index}.ts": {"content": f"export const value = {index};", "writable": True}

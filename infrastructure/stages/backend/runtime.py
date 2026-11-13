@@ -12,6 +12,7 @@ import re
 from infrastructure.shared.project.entrypoints import import_path, implementation_entrypoint
 from infrastructure.shared.project.initialize import enable_import_case_checks
 from infrastructure.utils.files import save_text
+from infrastructure.shared.project.routes import runtime_route
 
 
 REGISTER_PATH = "backend/src/api/register.ts"
@@ -68,7 +69,7 @@ def register_source(apis: dict, output: Path) -> str:
     for number, api in enumerate(apis.values()):
         signature = api["signature"]
         lines.extend([
-            f'  app.{signature["method"].lower()}({json.dumps(signature["path"])}, async (req, res, next) => {{',
+            f'  app.{signature["method"].lower()}({json.dumps(runtime_route(signature["path"]))}, async (req, res, next) => {{',
             '    try {',
             f'      const result = await handler{number}({{',
             '        params: Object.fromEntries(Object.entries(req.params).map(([key, value]) => [key, String(value)])),',

@@ -107,7 +107,7 @@ def implement_backend_tdd(arc_dir: Path, pause: bool = False, max_turns: int = 1
         return report
     checks = BackendChecks(output)
     selection = SourceFiles(output, root="backend/src", tests_root="backend/tests")
-    model = TextModel() if contracts["apis"] else None
+    model = TextModel(implementation=True) if contracts["apis"] else None
     owners = {aid: [rid for rid in tree.postorder if aid in contracts["requirements"][rid]] for aid in contracts["apis"]}
     targets = {aid: selected_path(output, "backend_test", aid) or test_path(ids[0], aid) for aid, ids in owners.items()}
     report = {"status": "RUNNING", "requirements": {}, "tests": {}, "red": {}, "green": {}, "agents": {}}

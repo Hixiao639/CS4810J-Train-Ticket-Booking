@@ -11,7 +11,7 @@ from infrastructure.utils.presentation.formatting import format_changes, format_
 from infrastructure.utils.presentation.logging import console_log
 from infrastructure.shared.rag.schema import SchemaRetriever
 from infrastructure.stages.requirements.tree import RequirementTree
-from infrastructure.stages.database.schema import apply_patch
+from infrastructure.stages.database.schema import apply_patch, require_defined_related_fields
 from infrastructure.utils.files import save_json
 from infrastructure.shared.agent.proposals import propose_json
 
@@ -26,7 +26,15 @@ Store persistent business data, not transient UI values such as password confirm
 Derive constraints from requirement evidence; example fixture values alone do not
 establish uniqueness, normalization, value ranges or defaults.
 
-Return {"entities": {...}, "related_fields": ["Entity.field"]}.
+Return {"related_fields": ["Entity.field"], "entities": {...}}. Every response,
+including a repair or one with entities={}, must contain BOTH top-level keys; write
+related_fields first. Complete example; substitute actual requirement evidence:
+{"related_fields": ["Note.id", "Note.text"],
+ "entities": {"Note": {"description": "A saved note", "fields": {
+   "id": {"description": "Note key", "type": "uuid", "nullable": false, "primary_key": true,
+     "unique": true, "references": null, "constraints": []},
+   "text": {"description": "Note body", "type": "string", "nullable": false,
+     "primary_key": false, "unique": false, "references": null, "constraints": []}}}}}
 entities is an incremental update keyed by entity name. Each new entity contains
 "description" (string) and "fields" (object keyed by field name).
 Each new field contains these separate properties:
@@ -106,6 +114,7 @@ def build_db_schema(arc_dir: Path, pause: bool = False, top_k: int = 6, max_atte
         }
         def accept(patch):
             updated = apply_patch(schema, patch)
+            require_defined_related_fields(updated, patch)
             updated["requirements"][requirement["id"]] = sorted(set(patch["related_fields"]))
             changes = format_changes(schema, updated)
             return updated, changes

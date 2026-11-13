@@ -94,6 +94,10 @@ class BackendDesign(unittest.TestCase):
         shared = requests[1]
         self.assertEqual([use["id"] for use in shared["api_uses"]["API-SAVE"]], ["REQ-A"])
         self.assertEqual(shared["api_uses"]["API-SAVE"][0]["steps"][0]["id"], "STEP-REQ-A")
+        earlier = shared["api_uses"]["API-SAVE"][0]
+        self.assertEqual(earlier["obligations"], {"read": [], "write": ["Note.id", "Note.text"]})
+        self.assertEqual(earlier["requirement_apis"], ["API-SAVE"])
+        self.assertEqual(earlier["assigned_api_obligations"]["API-SAVE"], earlier["obligations"])
         self.assertEqual(shared["requirement"]["steps"][0]["id"], "STEP-REQ-B")
         self.assertIn("postcondition", shared["retrieved_apis"]["API-SAVE"])
         self.assertEqual(result["requirements"]["REQ-A"], result["requirements"]["REQ-B"])
@@ -143,6 +147,31 @@ class BackendDesign(unittest.TestCase):
         self.run_design(generate)
         self.assertEqual(len(requests), 4)
         self.assertEqual(requests[1]["correction"]["invalid_response"], "{broken")
+
+    def test_missing_associations_receive_explicit_contract_and_are_not_inferred(self):
+        requests = []
+        def generate(instructions, payload):
+            requests.append(deepcopy(payload))
+            response = self.proposal(payload["requirement"]["id"])
+            if len(requests) == 1:
+                del response["requirement_apis"]
+            elif len(requests) == 2:
+                details = payload["correction"]["details"]
+                self.assertEqual(details["requirement_id"], "REQ-A")
+                self.assertEqual(details["required_top_level_keys"], ["apis", "requirement_apis"])
+                self.assertEqual(details["received_top_level_keys"], ["apis"])
+            return response
+        result = self.run_design(generate)
+        self.assertEqual(len(requests), 4)
+        self.assertEqual(result["requirements"]["REQ-A"], ["API-SAVE"])
+
+    def test_missing_associations_exhaust_budget_without_accepting_partial_design(self):
+        model = Mock(generate_json=lambda *args: {"apis": self.proposal("REQ-A")["apis"]})
+        with patch.object(self.stage, "TextModel", return_value=model), \
+                patch.object(self.stage, "DemoConsole", return_value=Mock()):
+            with self.assertRaisesRegex(RuntimeError, "exhausted 2 proposals"):
+                self.stage.design_backend_apis(self.arc, max_attempts=2)
+        self.assertEqual(json.loads((self.arc / "backend_apis.json").read_text()), self.design)
 
     def test_nested_read_write_response_gets_feedback_instead_of_keyerror_exit(self):
         requests = []
