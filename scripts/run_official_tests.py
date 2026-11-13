@@ -96,7 +96,9 @@ def install(output, payload):
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(parents=True)
     for entry in payload["files"]:
-        (directory / entry["path"]).write_text(entry["content"])
+        target = directory / entry["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(entry["content"])
     (output / "frontend" / CONFIG).write_text(CONFIG_SOURCE)
     runner = output / RUNNER
     runner.parent.mkdir(parents=True, exist_ok=True)
