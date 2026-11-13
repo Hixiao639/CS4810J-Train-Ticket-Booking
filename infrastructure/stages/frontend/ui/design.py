@@ -77,8 +77,11 @@ language. Images describe layout and style, not hidden business logic.
 
 ROLE AND NAME
 Automated acceptance tests locate elements by role and accessible name, so the role a
-record implies is part of the contract. The role follows what the element IS, not what
-it does when clicked:
+record implies is part of the contract. When the requirement names the role, that
+wins over every default below: "Notes and Archived buttons" or "Archived"(role=button)
+makes those sidebar entries buttons even though they switch views, and "Questions"
+(role=link) makes an entry a link. Otherwise the role follows what the element IS, not
+what it does when clicked:
 
 - Navigation entries are links. A site navigation, a breadcrumb and any entry that
   identifies a destination keep role "link", including an application page such as
