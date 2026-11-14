@@ -106,7 +106,8 @@ nothing and is not a substitute for it. Design one level-1 heading per page; a c
 heading that repeats the page title is level 2 or omitted.
 
 A page has at most ONE navigation container, and it is the site navigation. Mark that
-container prop.role = "navigation". A breadcrumb bar is a container, not navigation:
+container prop.role = "navigation", with prop.label set to its name when the requirement
+names it. A breadcrumb bar is a container, not navigation:
 it repeats destinations the site navigation already lists, and a test that filters the
 navigation by one of those links then matches two landmarks. Leave breadcrumbs as a
 plain container and do not mark them. Likewise give a region that a test addresses by
@@ -114,7 +115,13 @@ name prop.role = "region" and copy that name into prop.label; a region's accessi
 name comes from that label, not from a heading inside it.
 
 A requirement that writes "Name"(role=ROLE) declares the role and accessible name a test
-locates. Record a container's declared role in prop.role (region, dialog, status, group,
+locates. A capitalised name the requirement gives in prose to a part of the page is the
+same contract even without that notation: "Follow Questions in Main navigation" names
+the navigation container (prop.role="navigation", prop.label="Main navigation"), and
+"Question feed exposes Ask Question" names the area holding the feed
+(prop.role="region", prop.label="Question feed"). Comments, Revision history, Shipping
+or Product list used as the name of a section are regions with that label. Record every
+such name on the container it names, on every page that shows that container. Record a container's declared role in prop.role (region, dialog, status, group,
 timer, tabpanel, article, ...) with the declared name in prop.label. These roles take
 their accessible name only from the author: a status, dialog or region whose name is not
 in prop.label has no name, even when its text says the right words, and

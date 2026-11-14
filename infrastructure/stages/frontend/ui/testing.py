@@ -157,7 +157,7 @@ def existence_suite(design: dict, pid: str) -> str:
                 # rendered as an unnamed div, which getByRole("status", { name }) never finds.
                 if isinstance(role, str) and role:
                     lines.append(f'  await expect({locator}).toHaveRole({json.dumps(role)});')
-                    if role != "navigation" and isinstance(prop.get("label"), str) and prop["label"]:
+                    if isinstance(prop.get("label"), str) and prop["label"]:
                         lines.append(f'  await expect({locator}).toHaveAccessibleName({json.dumps(prop["label"])});')
                 lines.extend(state_assertions(locator, node.get("prop", {}), display_values))
                 if kind in {"text", "heading", "alert"}:
