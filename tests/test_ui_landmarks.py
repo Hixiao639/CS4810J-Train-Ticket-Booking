@@ -100,3 +100,24 @@ class AuthorNamedRoleTest(unittest.TestCase):
     def test_an_unnamed_navigation_is_still_accepted(self):
         elements = ROOT | {'nav': {'type': 'container', 'parent': 'root', 'prop': {'role': 'navigation'}}}
         self.assertEqual(landmark_issues(design(elements)), {})
+
+
+class ItemRoleAlignmentTest(unittest.TestCase):
+    def elements(self, archived_prop):
+        title = lambda parent: {'type': 'text', 'parent': parent, 'data': ['notes'], 'prop': {'text': '{title}'}}
+        return {
+            'other': {'type': 'item', 'parent': 'root', 'data': ['notes'], 'prop': {'role': 'region', 'label': '{title}'}},
+            'other-title': title('other'),
+            'archived': {'type': 'item', 'parent': 'root', 'data': ['archived'], 'prop': archived_prop},
+            'archived-title': title('archived')}
+
+    def test_an_item_showing_the_same_field_inherits_role_and_label(self):
+        from infrastructure.stages.frontend.ui.design import align_item_roles
+        ui = {'elements': self.elements({})}
+        self.assertEqual(align_item_roles(ui), [{'element': 'archived', 'role': 'region', 'label': '{title}'}])
+        self.assertEqual(ui['elements']['archived']['prop'], {'role': 'region', 'label': '{title}'})
+
+    def test_an_item_with_its_own_role_is_left_alone(self):
+        from infrastructure.stages.frontend.ui.design import align_item_roles
+        ui = {'elements': self.elements({'role': 'article', 'label': '{title}'})}
+        self.assertEqual(align_item_roles(ui), [])

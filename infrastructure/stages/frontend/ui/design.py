@@ -53,6 +53,14 @@ is the last segment of a scalar variable in the element's own data ({title} for
 book.title). Display tests replace templates from fixtures, so each fixture record must
 supply the fields its templates use.
 
+When the requirement says each record appears as a region (or another role) named by
+one of its fields, the item element itself carries that role: prop.role="region",
+prop.label="{title}". A record keeps that role in every list that shows it, whether
+pinned, regular, archived or search results: a test that finds a note by
+getByRole("region", { name: title }) on one list finds it the same way after the note
+moves to another. Give every item that displays that kind of record the same role and
+label.
+
 pages maps PAGE IDs to {name, route, root, images, fixtures}. route is a URL path, root
 is an ELEMENT ID, images lists supplied image IDs. fixtures maps display-state names
 to variable overrides; include default={} plus representative states within max_fixtures.
@@ -433,6 +441,55 @@ def align_field_placeholders(design: dict) -> list[dict]:
     return changes
 
 
+def align_item_roles(design: dict) -> list[dict]:
+    """Give every list item that shows the same record field the role another one has.
+
+    A record moves between lists: a note goes from Other notes to Archived. Designs
+    are written one requirement at a time, and the list designed later often drops
+    the role the first one declared; in a Keep Lite run the archived item rendered as
+    a plain list item while the official suite located it as a region named by its
+    title, and two of eleven tests failed.
+
+    A labelled item qualifies as a source when its label is one template such as
+    "{title}". An item without prop.role receives the source's role and label when one
+    of its descendants displays exactly that template. A field labelled by two
+    different roles is ambiguous and left alone. Returns what changed.
+    """
+    sources, conflicting = {}, set()
+    for node in design["elements"].values():
+        prop = node.get("prop", {})
+        label = prop.get("label")
+        if node.get("type") == "item" and isinstance(prop.get("role"), str) and isinstance(label, str) \
+                and re.fullmatch(r"\{[A-Za-z_]\w*\}", label):
+            if sources.setdefault(label, prop["role"]) != prop["role"]:
+                conflicting.add(label)
+    children = {}
+    for uid, node in design["elements"].items():
+        children.setdefault(node.get("parent"), []).append(uid)
+
+    def shown(uid):
+        texts, pending = set(), list(children.get(uid, []))
+        while pending:
+            current = pending.pop()
+            text = design["elements"][current].get("prop", {}).get("text")
+            if isinstance(text, str):
+                texts.add(text.strip())
+            pending.extend(children.get(current, []))
+        return texts
+
+    changes = []
+    for uid, node in design["elements"].items():
+        prop = node.setdefault("prop", {})
+        if node.get("type") != "item" or prop.get("role"):
+            continue
+        for label in sorted(set(sources) - conflicting):
+            if label in shown(uid):
+                prop["role"], prop["label"] = sources[label], label
+                changes.append({"element": uid, "role": sources[label], "label": label})
+                break
+    return changes
+
+
 def normalize_design(design, tree):
     """Fill optional display metadata; accept model decisions without design gates."""
     for pid, page in design["pages"].items():
@@ -447,6 +504,7 @@ def normalize_design(design, tree):
         for identity in expected:
             design[kind].setdefault(identity, [])
     align_field_placeholders(design)
+    align_item_roles(design)
     return design
 
 
