@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from infrastructure.stages.frontend.ui.design import page_context, page_elements
+from infrastructure.stages.frontend.ui.design import page_context, page_elements, visible
 from infrastructure.stages.database.obligations.rules import union
 
 
@@ -80,4 +80,41 @@ def unloaded_renderings(ui, triggers):
         missing = rendered_variables(ui, pid) & written - entry_writes(ui, triggers, pid) - exempt
         if missing:
             findings[pid] = sorted(missing)
+    return findings
+
+
+CONTROL_TYPES = {"button", "link", "input", "checkbox", "select", "form"}
+
+
+def unreachable_controls(ui, triggers):
+    """Controls a direct visit can never show, because only another page writes their state.
+
+    A test opens a page with page.goto and expects its controls. A control hidden by a
+    rule on variable V, where V's initial value hides it, appears only once V changes.
+    If neither the page's entry trigger nor any trigger on the page writes V, nothing
+    on a fresh load ever changes it: a Stack Overflow Lite run showed Log in and Sign up
+    only when session.state equals "anonymous", started it at "unknown", and wrote it
+    only from the login page, so all 27 official tests stopped at the header.
+
+    Only controls are reported. A message hidden until something happens is normal;
+    a control that never appears on a page's own URL is not.
+    """
+    defaults = {name: binding.get("initial") for name, binding in ui["bindings"].items()}
+    findings = {}
+    for pid in ui["pages"]:
+        elements = page_elements(ui, pid)
+        local = {name for trigger in triggers.values() if trigger["source"] in elements
+            for name in trigger.get("write", [])}
+        missing = {}
+        for uid, node in elements.items():
+            rule = node.get("prop", {}).get("visible")
+            if node.get("type") not in CONTROL_TYPES or not isinstance(rule, dict):
+                continue
+            name = rule.get("var")
+            if name in local or name not in defaults or visible(ui, uid, defaults):
+                continue
+            if any(name in trigger.get("write", []) for trigger in triggers.values()):
+                missing.setdefault(name, []).append(uid)
+        if missing:
+            findings[pid] = missing
     return findings

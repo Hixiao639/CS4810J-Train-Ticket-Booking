@@ -22,3 +22,28 @@ class TriggerFocusTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnreachableControlTest(unittest.TestCase):
+    def ui(self):
+        return {"bindings": {"session.state": {"initial": "unknown"}, "form.error": {"initial": ""}},
+                "pages": {"home": {"root": "home", "route": "/"}, "login": {"root": "login", "route": "/login"}},
+                "elements": {
+                    "home": {"type": "page", "parent": None},
+                    "home-login": {"type": "button", "parent": "home",
+                                   "prop": {"visible": {"var": "session.state", "equals": "anonymous"}}},
+                    "home-error": {"type": "alert", "parent": "home",
+                                   "prop": {"visible": {"var": "form.error", "not_equals": ""}}},
+                    "login": {"type": "page", "parent": None},
+                    "login-submit": {"type": "button", "parent": "login"}}}
+
+    def test_a_control_only_another_page_reveals_is_reported(self):
+        from infrastructure.stages.frontend.triggers.design import unreachable_controls
+        triggers = {"TR-login": {"source": "login-submit", "event": "click", "write": ["session.state", "form.error"]}}
+        self.assertEqual(unreachable_controls(self.ui(), triggers), {"home": {"session.state": ["home-login"]}})
+
+    def test_an_entry_trigger_writing_the_state_clears_it(self):
+        from infrastructure.stages.frontend.triggers.design import unreachable_controls
+        triggers = {"TR-login": {"source": "login-submit", "event": "click", "write": ["session.state"]},
+                    "TR-home": {"source": "home", "event": "mount", "write": ["session.state"]}}
+        self.assertEqual(unreachable_controls(self.ui(), triggers), {})
