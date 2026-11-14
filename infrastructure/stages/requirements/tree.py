@@ -13,6 +13,7 @@ class RequirementTree:
 
         Build children, own_steps, leaf order, and child-before-parent postorder
         once so later stages share the same containment semantics."""
+        self.root = root
         self.requirements = {}
         self.steps = {}
         self.children = {}

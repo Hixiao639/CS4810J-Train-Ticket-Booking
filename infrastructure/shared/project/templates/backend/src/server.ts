@@ -1,11 +1,14 @@
 import { createApp } from "./app.js";
 import { createDatabaseClient } from "./db/client.js";
 import { initializeDatabase } from "./db/initialize.js";
+import { seedDatabase } from "./db/seed.js";
 
 const port = Number(process.env.PORT ?? "3000");
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid PORT");
 const connection = createDatabaseClient();
 initializeDatabase(connection);
+// Records the requirement declares as present before any user acts; tests start from them.
+seedDatabase(connection);
 const server = createApp(connection).listen(port, (error?: Error) => {
   if (error) {
     connection.close();
