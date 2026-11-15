@@ -145,6 +145,16 @@ prop.expanded, prop.current, prop.selected or prop.checked, either a boolean or
 whose requirement says pressed=true/false records prop.pressed; the generated element
 exposes the matching aria-* attribute in both states.
 
+VISIBILITY AND CLICKABLE VALUES
+Hide a control behind a session or permission rule only when the requirement says it is
+absent for that state. "The anonymous entry may expose the control", "available" or a
+scenario that opens the page without signing in and expects the control mean it is
+shown to everyone; the server rejects the action when it needs an account. A hidden
+control that a test expects to see is a failure, and an extra visible one is not.
+Labels a record carries that name another collection, such as a question's tags or a
+product's category, are links (to that tag or category) or buttons, not plain text:
+people click them, and tests address them by role.
+
 REACHING A PAGE
 Design the control that opens each page, on the page a person uses it from. When a
 scenario begins by acting on a page and ends on another page, both pages belong to the
