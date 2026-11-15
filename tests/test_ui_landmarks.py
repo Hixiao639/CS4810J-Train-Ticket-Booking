@@ -164,3 +164,14 @@ class RegionContentTest(unittest.TestCase):
     def test_unmentioned_differences_are_allowed(self):
         from infrastructure.stages.frontend.ui.design import region_content_issues
         self.assertEqual(region_content_issues(self.ui(), "Open the feed."), {})
+
+
+class RegionDestinationTest(unittest.TestCase):
+    def test_a_control_inside_a_named_region_still_gains_the_destination(self):
+        from infrastructure.stages.frontend.ui.design import align_destinations
+        ui = {'elements': {
+            'home': {'type': 'page', 'parent': None}, 'list': {'type': 'page', 'parent': None}, 'ask': {'type': 'page', 'parent': None},
+            'home-feed': {'type': 'container', 'parent': 'home', 'prop': {'role': 'region', 'label': 'Question feed'}},
+            'list-ask': {'type': 'button', 'parent': 'list', 'prop': {'text': 'Ask Question', 'destination': 'ask'}},
+            'home-ask': {'type': 'button', 'parent': 'home-feed', 'prop': {'text': 'Ask Question'}}}}
+        self.assertEqual(align_destinations(ui), [{'element': 'home-ask', 'destination': 'ask'}])

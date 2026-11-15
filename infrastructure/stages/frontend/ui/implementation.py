@@ -59,6 +59,10 @@ content box, so the element is present in the DOM yet has zero height and fails 
 visibility assertion. Give every list region a reserved minimum height so it stays
 visible when nothing is listed.
 
+A form's primary action (Post, Save, Sign up, Log in) is a <button type="submit"> inside
+that <form>: the form's submit trigger fires only when the form submits, and a
+type="button" control inside it does nothing when clicked. Secondary actions such as
+Cancel are type="button".
 Use defaultValue/defaultChecked for native editable controls. The host captures native
 input/change events for user_write bindings: checkbox values become booleans and other
 values remain strings. Do not add duplicate input handlers. This presentation task has

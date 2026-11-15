@@ -134,11 +134,23 @@ def missing_navigations(ui, triggers):
     """
     roots = {page["root"]: pid for pid, page in ui["pages"].items()}
     handled = {trigger["source"] for trigger in triggers.values() if trigger["event"] in ("click", "submit")}
+
+    def in_form(uid):
+        current, seen = ui["elements"].get(uid, {}).get("parent"), set()
+        while current in ui["elements"] and current not in seen:
+            seen.add(current)
+            if ui["elements"][current].get("type") == "form":
+                return True
+            current = ui["elements"][current].get("parent")
+        return False
+
     created = {}
     for uid, node in ui["elements"].items():
         prop = node.get("prop", {})
         target = prop.get("destination")
-        if target not in roots or uid in handled or node.get("type") not in ("button", "link"):
+        # A control inside a form submits it; its destination is where a successful
+        # submission leads, which the form's own trigger decides after the API call.
+        if target not in roots or uid in handled or node.get("type") not in ("button", "link") or in_form(uid):
             continue
         if node.get("type") == "link" and prop.get("href"):
             continue

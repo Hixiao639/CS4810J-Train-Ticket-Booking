@@ -568,7 +568,7 @@ def align_destinations(design: dict) -> list[dict]:
         # A form's Log in submits; it is not the header entry with the same text. A
         # control already on the destination page would only reload it.
         if seen[text] in chain or any(design["elements"][a].get("type") == "form"
-                or design["elements"][a].get("prop", {}).get("role") in ("region", "dialog") for a in chain):
+                or design["elements"][a].get("prop", {}).get("role") == "dialog" for a in chain):
             continue
         prop["destination"] = seen[text]
         changes.append({"element": uid, "destination": seen[text]})

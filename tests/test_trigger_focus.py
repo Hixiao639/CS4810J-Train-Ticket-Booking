@@ -60,3 +60,12 @@ class MissingNavigationTest(unittest.TestCase):
         created = missing_navigations(ui, triggers)
         self.assertEqual(list(created), ["TR-nav-login-btn"])
         self.assertEqual(created["TR-nav-login-btn"]["compiler_owned"], {"navigate": "login"})
+
+
+class FormSubmitNavigationTest(unittest.TestCase):
+    def test_a_submit_button_inside_a_form_gets_no_compiler_navigation(self):
+        from infrastructure.stages.frontend.triggers.design import missing_navigations
+        ui = {"pages": {"ask": {"root": "ask"}, "question": {"root": "question"}},
+              "elements": {"form": {"type": "form", "parent": "ask"},
+                           "post": {"type": "button", "parent": "form", "prop": {"destination": "question"}}}}
+        self.assertEqual(missing_navigations(ui, {}), {})
