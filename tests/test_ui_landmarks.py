@@ -145,3 +145,22 @@ class DestinationAlignmentTest(unittest.TestCase):
             'form': {'type': 'form', 'parent': 'login-page'},
             'submit': {'type': 'button', 'parent': 'form', 'prop': {'text': 'Log in'}}}}
         self.assertEqual(align_destinations(ui), [{'element': 'list-login', 'destination': 'login-page'}])
+
+
+class RegionContentTest(unittest.TestCase):
+    def ui(self):
+        return {'pages': {'home': {'root': 'home'}, 'list': {'root': 'list'}}, 'elements': {
+            'home': {'type': 'page', 'parent': None}, 'list': {'type': 'page', 'parent': None},
+            'home-feed': {'type': 'container', 'parent': 'home', 'prop': {'role': 'region', 'label': 'Question feed'}},
+            'list-feed': {'type': 'container', 'parent': 'list', 'prop': {'role': 'region', 'label': 'Question feed'}},
+            'ask': {'type': 'button', 'parent': 'list-feed', 'prop': {'text': 'Ask Question'}},
+            'sort': {'type': 'button', 'parent': 'list-feed', 'prop': {'text': 'Newest'}}}}
+
+    def test_a_control_the_requirement_places_in_the_region_must_be_on_every_page(self):
+        from infrastructure.stages.frontend.ui.design import region_content_issues
+        text = "Question feed exposes Ask Question and published question summaries."
+        self.assertEqual(region_content_issues(self.ui(), text), {'Question feed': {'home': ['Ask Question']}})
+
+    def test_unmentioned_differences_are_allowed(self):
+        from infrastructure.stages.frontend.ui.design import region_content_issues
+        self.assertEqual(region_content_issues(self.ui(), "Open the feed."), {})

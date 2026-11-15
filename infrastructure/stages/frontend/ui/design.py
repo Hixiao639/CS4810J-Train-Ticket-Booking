@@ -121,7 +121,10 @@ the navigation container (prop.role="navigation", prop.label="Main navigation"),
 "Question feed exposes Ask Question" names the area holding the feed
 (prop.role="region", prop.label="Question feed"). Comments, Revision history, Shipping
 or Product list used as the name of a section are regions with that label. Record every
-such name on the container it names, on every page that shows that container.
+such name on the container it names, on every page that shows that container, with
+the same contents: "Question feed exposes Ask Question" puts an Ask Question control
+inside the Question feed region on the home page as well as on the questions list,
+because a test reaches the feed from whichever page it lands on after signing in.
 Page landmarks follow the same rule: a requirement that says "the banner offers Log
 in" or "in the banner's Search" means the top bar is the banner landmark, so that
 container records prop.role="banner" and holds those controls on every page that has a
@@ -563,6 +566,67 @@ def align_destinations(design: dict) -> list[dict]:
     return changes
 
 
+class RegionContentError(ValueError):
+    """A named region repeated on two pages must offer the same actions on both."""
+    def __init__(self, issues):
+        super().__init__(f"Named regions differ between pages: {issues}")
+        self.feedback = {"region_differences": issues,
+            "repair": "A region with the same name on several pages is the same part of the "
+                "application, and a test reaches it from whichever page it lands on. Add each "
+                "listed missing control inside that region on the listed page, with the same "
+                "text, type and destination, or rename the regions if they really differ."}
+
+
+def region_content_issues(design: dict, text: str = "") -> dict:
+    """Buttons and links that a same-named region has on one page and lacks on another.
+
+    In a Stack Overflow Lite run the questions list had Ask Question inside "Question
+    feed" and the home page's "Question feed" did not; tests sign in, land on the home
+    page and click Ask Question in the feed, so 13 of 27 failed there. Only controls
+    with fixed text are compared; templated ones repeat per record.
+
+    The check is limited to what the requirement states: a region whose name appears in
+    `text`, and a control whose text appears in a sentence of `text` that also names
+    that region. BookStack's per-page "Actions" containers differ on purpose and the
+    requirement never names them.
+    """
+    sentences = [part for part in re.split(r"(?<=[.;:])\s+|\n", text) if part.strip()]
+    regions = {}
+    for pid in design["pages"]:
+        elements = page_elements(design, pid)
+        for uid, node in elements.items():
+            prop = node.get("prop", {})
+            if prop.get("role") != "region" or not isinstance(prop.get("label"), str) or "{" in prop["label"]:
+                continue
+            inside, pending = set(), [uid]
+            while pending:
+                current = pending.pop()
+                for child, child_node in elements.items():
+                    if child_node.get("parent") == current:
+                        pending.append(child)
+                        text = child_node.get("prop", {}).get("text")
+                        if child_node.get("type") in ("button", "link") and isinstance(text, str) and "{" not in text:
+                            inside.add(text)
+            regions.setdefault(prop["label"], {})[pid] = inside
+    issues = {}
+    for label, pages in regions.items():
+        union = set().union(*pages.values())
+        for pid, inside in pages.items():
+            mentioned = {control for control in union if any(label in sentence and control in sentence
+                for sentence in sentences)}
+            missing = sorted((union - inside) & mentioned)
+            if missing and len(pages) > 1:
+                issues.setdefault(label, {})[pid] = missing
+    return issues
+
+
+def requirement_text(tree) -> str:
+    """All requirement descriptions and scenario steps, for checks that follow the text."""
+    import json as _json
+    root = getattr(tree, "root", None)
+    return _json.dumps(root, ensure_ascii=False).replace("\\n", "\n") if root else ""
+
+
 def normalize_design(design, tree):
     """Fill optional display metadata; accept model decisions without design gates."""
     for pid, page in design["pages"].items():
@@ -602,6 +666,9 @@ def apply_proposal(design, proposal, rid, tree):
     issues = route_binding_issues(updated)
     if issues:
         raise RouteBindingError(issues)
+    differences = region_content_issues(updated, requirement_text(tree))
+    if differences:
+        raise RegionContentError(differences)
     from infrastructure.stages.frontend.ui.testing import existence_suite  # testing imports this module
     unrenderable = {}
     for pid in updated["pages"]:
