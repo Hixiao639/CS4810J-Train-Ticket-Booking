@@ -132,3 +132,16 @@ class PageLandmarkTest(unittest.TestCase):
     def test_one_banner_needs_no_label(self):
         elements = ROOT | {'top': {'type': 'container', 'parent': 'root', 'prop': {'role': 'banner'}}}
         self.assertEqual(landmark_issues(design(elements)), {})
+
+
+class DestinationAlignmentTest(unittest.TestCase):
+    def test_header_copies_gain_the_destination_and_form_submits_do_not(self):
+        from infrastructure.stages.frontend.ui.design import align_destinations
+        ui = {'elements': {
+            'home': {'type': 'page', 'parent': None}, 'list': {'type': 'page', 'parent': None},
+            'login-page': {'type': 'page', 'parent': None},
+            'home-login': {'type': 'button', 'parent': 'home', 'prop': {'text': 'Log in', 'destination': 'login-page'}},
+            'list-login': {'type': 'button', 'parent': 'list', 'prop': {'text': 'Log in'}},
+            'form': {'type': 'form', 'parent': 'login-page'},
+            'submit': {'type': 'button', 'parent': 'form', 'prop': {'text': 'Log in'}}}}
+        self.assertEqual(align_destinations(ui), [{'element': 'list-login', 'destination': 'login-page'}])

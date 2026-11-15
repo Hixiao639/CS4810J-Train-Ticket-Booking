@@ -118,3 +118,31 @@ def unreachable_controls(ui, triggers):
         if missing:
             findings[pid] = missing
     return findings
+
+
+def missing_navigations(ui, triggers):
+    """Designed navigation controls that no trigger implements.
+
+    The UI design records where a control leads in prop.destination (a page root). The
+    trigger design is free text written per requirement, and a control used by every
+    requirement but owned by none is easily left out: a Stack Overflow Lite run had a
+    Log in button with destination=login page and no click trigger, so the header's
+    Log in did nothing and every official test that signs in stopped there.
+
+    Returns {trigger id: record} for controls with a destination root and no click or
+    submit trigger. A link with an href is left alone: the browser follows it.
+    """
+    roots = {page["root"]: pid for pid, page in ui["pages"].items()}
+    handled = {trigger["source"] for trigger in triggers.values() if trigger["event"] in ("click", "submit")}
+    created = {}
+    for uid, node in ui["elements"].items():
+        prop = node.get("prop", {})
+        target = prop.get("destination")
+        if target not in roots or uid in handled or node.get("type") not in ("button", "link"):
+            continue
+        if node.get("type") == "link" and prop.get("href"):
+            continue
+        created["TR-nav-" + uid] = {"source": uid, "event": "click", "guard": None, "read": [], "write": [],
+            "action": [{"kind": "ui", "ui": target, "description": f"Navigate to page {roots[target]}."}],
+            "compiler_owned": {"navigate": roots[target]}}
+    return created

@@ -512,6 +512,47 @@ def align_item_roles(design: dict) -> list[dict]:
     return changes
 
 
+def align_destinations(design: dict) -> list[dict]:
+    """Copy a control's destination to same-text controls that have none.
+
+    A header repeats on every page, and designs written one requirement at a time give
+    the home page's Log in a destination while the copies on other pages lose it. A
+    test that signs in from the question list then clicks a Log in that goes nowhere.
+    Only buttons and links without an href qualify, and a text with two different
+    destinations is ambiguous and left alone.
+    """
+    seen, conflicting = {}, set()
+    for node in design["elements"].values():
+        prop = node.get("prop", {})
+        text, target = prop.get("text"), prop.get("destination")
+        if node.get("type") in ("button", "link") and isinstance(text, str) and target:
+            if seen.setdefault(text, target) != target:
+                conflicting.add(text)
+    def ancestors(uid):
+        chain, current = [], design["elements"].get(uid, {}).get("parent")
+        while current in design["elements"] and current not in chain:
+            chain.append(current)
+            current = design["elements"][current].get("parent")
+        return chain
+
+    changes = []
+    for uid, node in design["elements"].items():
+        prop = node.setdefault("prop", {})
+        text = prop.get("text")
+        if node.get("type") not in ("button", "link") or prop.get("destination") or prop.get("href") \
+                or text not in seen or text in conflicting:
+            continue
+        chain = ancestors(uid)
+        # A form's Log in submits; it is not the header entry with the same text. A
+        # control already on the destination page would only reload it.
+        if seen[text] in chain or any(design["elements"][a].get("type") == "form"
+                or design["elements"][a].get("prop", {}).get("role") in ("region", "dialog") for a in chain):
+            continue
+        prop["destination"] = seen[text]
+        changes.append({"element": uid, "destination": seen[text]})
+    return changes
+
+
 def normalize_design(design, tree):
     """Fill optional display metadata; accept model decisions without design gates."""
     for pid, page in design["pages"].items():
@@ -527,6 +568,7 @@ def normalize_design(design, tree):
             design[kind].setdefault(identity, [])
     align_field_placeholders(design)
     align_item_roles(design)
+    align_destinations(design)
     return design
 
 

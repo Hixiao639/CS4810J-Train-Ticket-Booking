@@ -47,3 +47,16 @@ class UnreachableControlTest(unittest.TestCase):
         triggers = {"TR-login": {"source": "login-submit", "event": "click", "write": ["session.state"]},
                     "TR-home": {"source": "home", "event": "mount", "write": ["session.state"]}}
         self.assertEqual(unreachable_controls(self.ui(), triggers), {})
+
+
+class MissingNavigationTest(unittest.TestCase):
+    def test_a_destination_without_a_click_trigger_gets_compiler_navigation(self):
+        from infrastructure.stages.frontend.triggers.design import missing_navigations
+        ui = {"pages": {"home": {"root": "home"}, "login": {"root": "login-root"}},
+              "elements": {"login-btn": {"type": "button", "prop": {"destination": "login-root"}},
+                           "signup-btn": {"type": "button", "prop": {"destination": "login-root"}},
+                           "plain-link": {"type": "link", "prop": {"destination": "login-root", "href": "/login"}}}}
+        triggers = {"TR-signup": {"source": "signup-btn", "event": "click"}}
+        created = missing_navigations(ui, triggers)
+        self.assertEqual(list(created), ["TR-nav-login-btn"])
+        self.assertEqual(created["TR-nav-login-btn"]["compiler_owned"], {"navigate": "login"})

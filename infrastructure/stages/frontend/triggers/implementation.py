@@ -13,7 +13,7 @@ from infrastructure.shared.agent.recovery import implementation_task, final_chec
 from infrastructure.shared.project.entrypoints import selected_path
 from infrastructure.stages.frontend.triggers.e2e_runtime import FIXTURE, prepare_e2e
 from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path, unsatisfiable_assertions
-from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths
+from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths, write_compiler_triggers
 from infrastructure.stages.frontend.ui.runtime import prepare_frontend
 from infrastructure.stages.frontend.ui.testing import FrontendChecks, existence_suite, require_green, test_path as ui_test_path
 from infrastructure.stages.frontend.ui.implementation import implement_page
@@ -319,6 +319,9 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
     checks = E2EChecks(output, max_tests)
     checks.install_browser()
     accepted, implemented = [], set()
+    # Navigation the design already determines is written by the compiler and active
+    # from the start, so no requirement has to rediscover a header link.
+    implemented |= write_compiler_triggers(output, design)
     selection = SourceFiles(output, ui, design=design)
     backend_selection = SourceFiles(output, root="backend/src", tests_root="backend/tests")
     report["status"] = "IMPLEMENTING"

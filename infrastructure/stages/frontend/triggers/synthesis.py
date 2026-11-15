@@ -5,7 +5,7 @@ import json
 from infrastructure.stages.frontend.triggers.prompts import INSTRUCTIONS
 from infrastructure.stages.frontend.triggers.design import (
     apply_decomposition, empty_triggers, relevant_pages, trigger_obligations, unloaded_renderings,
-    unreachable_controls)
+    unreachable_controls, missing_navigations)
 from infrastructure.utils.files import save_json
 from infrastructure.shared.agent.proposals import propose_json
 
@@ -61,6 +61,12 @@ def synthesize_triggers(arc_dir, ui, tree, backend, contexts, model, console, ma
                 "Trigger design | Page entry state", max_attempts)
         except Exception as error:  # noqa: BLE001 - keep the design; stage 12 can still repair
             console.show("Trigger design | Page entry repair failed", str(error)[-2000:])
+        save_json(arc_dir / "frontend_triggers.json", result)
+    navigations = missing_navigations(ui, result["triggers"])
+    if navigations:
+        console.show("Trigger design | Compiler navigation for designed destinations",
+            json.dumps({tid: t["compiler_owned"]["navigate"] for tid, t in navigations.items()}, indent=2))
+        result["triggers"].update(navigations)
         save_json(arc_dir / "frontend_triggers.json", result)
     # Recorded after the last requirement so the finding reflects the finished design.
     # Written beside the design rather than into it: the design artifact stays limited to
