@@ -153,6 +153,18 @@ export function App() {
     }
     const matches = sources.flatMap(source => triggers.filter(trigger => trigger.source === source && trigger.event === kind));
     if (matches.length && ["click", "submit", "keydown"].includes(kind)) event.preventDefault();
+    // An in-app link written as href={`/items/${title}`} leaves a title's "?" or "#"
+    // unencoded, and the browser then cuts the path there. Match the raw attribute
+    // against the routes and navigate with encoded parameters instead.
+    const anchor = kind === "click" && !matches.length && event.target instanceof Element
+      ? event.target.closest("a[href]") : null;
+    const raw = anchor?.getAttribute("href") ?? "";
+    const mouse = event as unknown as MouseEvent;
+    if (anchor && raw.startsWith("/") && !raw.startsWith("//") && !anchor.getAttribute("target")
+        && !mouse.metaKey && !mouse.ctrlKey && !mouse.shiftKey && !mouse.altKey) {
+      const target = routeMatch(raw.split("#", 1)[0]) ?? routeMatch(raw.split(/[?#]/, 1)[0]);
+      if (target) { event.preventDefault(); navigate(target.page.id, target.params); return; }
+    }
     const control = event.target as HTMLInputElement;
     const input = { value: control.value, checked: control.checked, key: (event as KeyboardEvent).key };
     void (async () => {
