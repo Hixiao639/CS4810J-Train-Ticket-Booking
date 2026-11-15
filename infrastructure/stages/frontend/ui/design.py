@@ -148,6 +148,15 @@ prop.expanded, prop.current, prop.selected or prop.checked, either a boolean or
 whose requirement says pressed=true/false records prop.pressed; the generated element
 exposes the matching aria-* attribute in both states.
 
+MESSAGES AND REPEATED VALUES
+Write a message the requirement quotes exactly as quoted. A rule it only describes
+("a minimum of eight characters") is written plainly with digits and the requirement's
+own key words, "Password must be at least 8 characters (minimum 8 characters)": a test
+matches the rule's wording, and "eight" written as a word or a paraphrase misses it.
+Show each labelled value once on a page. "Asked", "Modified" and "Viewed" each appear
+in one element; do not repeat them in a second summary line, since a text locator then
+matches two elements.
+
 VISIBILITY AND CLICKABLE VALUES
 Hide a control behind a session or permission rule only when the requirement says it is
 absent for that state. "The anonymous entry may expose the control", "available" or a
