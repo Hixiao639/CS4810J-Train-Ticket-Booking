@@ -121,7 +121,15 @@ the navigation container (prop.role="navigation", prop.label="Main navigation"),
 "Question feed exposes Ask Question" names the area holding the feed
 (prop.role="region", prop.label="Question feed"). Comments, Revision history, Shipping
 or Product list used as the name of a section are regions with that label. Record every
-such name on the container it names, on every page that shows that container. Record a container's declared role in prop.role (region, dialog, status, group,
+such name on the container it names, on every page that shows that container.
+Page landmarks follow the same rule: a requirement that says "the banner offers Log
+in" or "in the banner's Search" means the top bar is the banner landmark, so that
+container records prop.role="banner" and holds those controls on every page that has a
+top bar. The banner is the one container that encloses the whole top bar: the logo,
+the search box and the Log in / Sign up / profile actions are all its descendants. Do
+not mark only the logo strip as the banner while the actions sit in a sibling container;
+a test that looks for Log in inside the banner then finds nothing. Likewise "main" for the main content and "contentinfo" for a footer when the
+requirement refers to them. A page has at most one of each. Record a container's declared role in prop.role (region, dialog, status, group,
 timer, tabpanel, article, ...) with the declared name in prop.label. These roles take
 their accessible name only from the author: a status, dialog or region whose name is not
 in prop.label has no name, even when its text says the right words, and
@@ -273,7 +281,8 @@ class LandmarkError(ValueError):
                 "same link; leave breadcrumbs unmarked, as plain containers. An element listed under "
                 "unnamed_roles has a role whose accessible name comes only from prop.label: add the name "
                 "the requirement declares, or a template of the element's own data such as \"{status}\" "
-                "when the name follows a changing message."}
+                "when the name follows a changing message. repeated_landmarks lists a banner, main or "
+                "contentinfo role used twice on one page; keep it on the one outer container."}
 
 
 def landmark_issues(design: dict) -> dict:
@@ -302,6 +311,7 @@ def landmark_issues(design: dict) -> dict:
         counts = {}
         marked = []
         unnamed = []
+        singles = {}
         for uid, node in page_elements(design, pid).items():
             prop = node.get("prop", {})
             if node.get("type") == "heading" and prop.get("level") == 1:
@@ -310,6 +320,8 @@ def landmark_issues(design: dict) -> dict:
                     counts[name] = counts.get(name, 0) + 1
             if prop.get("role") == "navigation":
                 marked.append(uid)
+            if prop.get("role") in ("banner", "main", "contentinfo"):
+                singles.setdefault(prop["role"], []).append(uid)
             if prop.get("role") in AUTHOR_NAMED_ROLES and not (isinstance(prop.get("label"), str) and prop["label"].strip()):
                 unnamed.append(uid)
         duplicated = [name for name, count in counts.items() if count > 1]
@@ -320,6 +332,9 @@ def landmark_issues(design: dict) -> dict:
             problem["navigation_containers"] = marked
         if unnamed:
             problem["unnamed_roles"] = unnamed
+        repeated = {role: uids for role, uids in singles.items() if len(uids) > 1}
+        if repeated:
+            problem["repeated_landmarks"] = repeated
         if problem:
             issues[pid] = problem
     return issues

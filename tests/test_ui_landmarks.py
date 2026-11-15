@@ -121,3 +121,14 @@ class ItemRoleAlignmentTest(unittest.TestCase):
         from infrastructure.stages.frontend.ui.design import align_item_roles
         ui = {'elements': self.elements({'role': 'article', 'label': '{title}'})}
         self.assertEqual(align_item_roles(ui), [])
+
+
+class PageLandmarkTest(unittest.TestCase):
+    def test_two_banners_on_one_page_are_rejected(self):
+        elements = ROOT | {'top': {'type': 'container', 'parent': 'root', 'prop': {'role': 'banner'}},
+                           'inner': {'type': 'container', 'parent': 'top', 'prop': {'role': 'banner'}}}
+        self.assertEqual(landmark_issues(design(elements)), {'detail': {'repeated_landmarks': {'banner': ['top', 'inner']}}})
+
+    def test_one_banner_needs_no_label(self):
+        elements = ROOT | {'top': {'type': 'container', 'parent': 'root', 'prop': {'role': 'banner'}}}
+        self.assertEqual(landmark_issues(design(elements)), {})

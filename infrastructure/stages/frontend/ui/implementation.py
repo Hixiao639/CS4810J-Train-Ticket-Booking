@@ -29,7 +29,9 @@ references through real elements, not a screenshot background in place of contro
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
 Honour the designed landmark roles: a container with prop.role="navigation" renders as the
-page's single navigation landmark (with aria-label=prop.label when it has one), and any element with another prop.role (region, dialog,
+page's single navigation landmark (with aria-label=prop.label when it has one), a
+container with prop.role="banner" renders as <header>, "main" as <main> and
+"contentinfo" as <footer>, each a direct landmark not nested in another one, and any element with another prop.role (region, dialog,
 status, group, timer, ...) renders role=prop.role with aria-label=prop.label, resolving a
 {field} template from its data. Those roles take their accessible name only from
 aria-label, never from their text, so the label is required even when the visible text
