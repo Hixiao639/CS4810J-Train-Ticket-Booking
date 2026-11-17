@@ -10,6 +10,7 @@ from contextvars import ContextVar
 
 import httpx
 
+from infrastructure.utils import budget
 from infrastructure.utils.presentation.console import current_activity, preview, show_panel, WaitingStatus
 from infrastructure.utils.presentation.logging import session_info, full_detail
 from rich.console import Group
@@ -282,6 +283,7 @@ def invoke(client, arguments: dict):
     started = monotonic()
 
     try:
+        budget.before_call()
         _record("request", arguments=arguments)
         started = monotonic()
         # The SDK owns transport retries: its retry policy covers connection errors,
@@ -295,6 +297,8 @@ def invoke(client, arguments: dict):
         waiting.close()
         content = "\n".join(choice.message.content or "" for choice in response.choices)
         usage = raw.get("usage") or {}
+        budget.charge(usage, session["stage"] if session else None,
+            session["output"].name if session and session.get("output") else None)
         _count_call(usage, elapsed)
         full_detail(f"[MODEL OUTPUT] {label}", _usage_summary(usage) + f"\nRound-trip latency: {elapsed:.2f} s" + ("\n" + content if verbose else ""))
         show_panel(f"[MODEL OUTPUT] {label} | {elapsed:.2f}s",
