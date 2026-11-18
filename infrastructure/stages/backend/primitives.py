@@ -63,8 +63,37 @@ def hoist_requirement_apis(response):
     return response
 
 
+CONDITION_KEYS = ("precondition", "postcondition")
+
+
+def default_conditions(response):
+    """Give an API record that omits precondition or postcondition an empty list.
+
+    The prompt defines [] as the value for an unconditional operation. A Lite ctrip
+    run omitted both keys on a read-only fare query in all ten proposals and pass 06
+    failed on a KeyError; the obligation check still validates reads and writes.
+    Returns the response and the (api, key) pairs that were filled.
+    """
+    filled = []
+    if isinstance(response, dict) and isinstance(response.get("apis"), dict):
+        apis = {}
+        for aid, api in response["apis"].items():
+            if isinstance(api, dict) and any(key not in api for key in CONDITION_KEYS):
+                api = dict(api)
+                for key in CONDITION_KEYS:
+                    if key not in api:
+                        api[key] = []
+                        filled.append((aid, key))
+            apis[aid] = api
+        response = {**response, "apis": apis}
+    return response, filled
+
+
 def apply_decomposition(design, response, rid, obligations, tree=None):
     response = hoist_requirement_apis(response)
+    response, filled = default_conditions(response)
+    if filled:
+        print(f"API proposal for {rid}: empty conditions filled for {filled}", flush=True)
     if (not isinstance(response, dict) or not isinstance(response.get("apis"), dict)
             or not isinstance(response.get("requirement_apis"), list)
             or any(not isinstance(aid, str) for aid in response["requirement_apis"])):

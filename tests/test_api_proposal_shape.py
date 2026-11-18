@@ -31,3 +31,12 @@ class HoistRequirementApisTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DefaultConditionsTest(unittest.TestCase):
+    def test_missing_conditions_become_empty_lists_and_are_reported(self):
+        from infrastructure.stages.backend.primitives import default_conditions
+        response, filled = default_conditions({"apis": {"API-a": {"read": {}, "precondition": [{"id": "P"}]}}})
+        self.assertEqual(response["apis"]["API-a"]["postcondition"], [])
+        self.assertEqual(response["apis"]["API-a"]["precondition"], [{"id": "P"}])
+        self.assertEqual(filled, [("API-a", "postcondition")])
