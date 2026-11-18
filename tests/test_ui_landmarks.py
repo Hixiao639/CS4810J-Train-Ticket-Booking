@@ -175,3 +175,37 @@ class RegionDestinationTest(unittest.TestCase):
             'list-ask': {'type': 'button', 'parent': 'list', 'prop': {'text': 'Ask Question', 'destination': 'ask'}},
             'home-ask': {'type': 'button', 'parent': 'home-feed', 'prop': {'text': 'Ask Question'}}}}
         self.assertEqual(align_destinations(ui), [{'element': 'home-ask', 'destination': 'ask'}])
+
+
+class ContainedControlTest(unittest.TestCase):
+    TEXT = 'displays "Note archived"(role=status) with "Undo"(role=button). Undo restores it.'
+
+    def design(self, undo_parent):
+        from infrastructure.stages.frontend.ui.design import contained_control_issues
+        design = {"pages": {"home": {"root": "UI-root"}}, "elements": {
+            "UI-root": {"type": "container", "parent": None, "prop": {}},
+            "UI-status": {"type": "text", "parent": "UI-root",
+                "prop": {"role": "status", "label": "{status}", "text": "{status}"}},
+            "UI-undo": {"type": "button", "parent": undo_parent, "prop": {"text": "Undo"}}}}
+        return contained_control_issues(design, self.TEXT)
+
+    def test_control_beside_the_named_container_is_reported(self):
+        issues = self.design("UI-root")
+        self.assertEqual(issues["home"][0]["control_elements"], ["UI-undo"])
+
+    def test_control_inside_the_container_passes(self):
+        self.assertEqual(self.design("UI-status"), {})
+
+
+class PlaceholderHintTest(unittest.TestCase):
+    def test_field_labelled_with_another_fields_placeholder_gets_it(self):
+        from infrastructure.stages.frontend.ui.design import align_field_placeholders
+        hint = "Write your page content here..."
+        design = {"elements": {
+            "UI-create-body": {"type": "input", "prop": {"label": "Page content", "placeholder": hint}},
+            "UI-edit-body": {"type": "input", "prop": {"label": hint}},
+            "UI-other": {"type": "input", "prop": {"label": "Tags"}}}}
+        changes = align_field_placeholders(design)
+        self.assertEqual(design["elements"]["UI-edit-body"]["prop"]["placeholder"], hint)
+        self.assertNotIn("placeholder", design["elements"]["UI-other"]["prop"])
+        self.assertEqual([change["element"] for change in changes], ["UI-edit-body"])

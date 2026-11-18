@@ -125,6 +125,9 @@ such name on the container it names, on every page that shows that container, wi
 the same contents: "Question feed exposes Ask Question" puts an Ask Question control
 inside the Question feed region on the home page as well as on the questions list,
 because a test reaches the feed from whichever page it lands on after signing in.
+A control the requirement names with a container ("Note archived"(role=status) with
+"Undo"(role=button), "Log in"(role=region) containing "Email"(role=textbox)) is a
+descendant of that container element, not its sibling.
 Page landmarks follow the same rule: a requirement that says "the banner offers Log
 in" or "in the banner's Search" means the top bar is the banner landmark, so that
 container records prop.role="banner" and holds those controls on every page that has a
@@ -473,15 +476,24 @@ def align_field_placeholders(design: dict) -> list[dict]:
         if isinstance(placeholder, str) and placeholder:
             if seen.setdefault(label, placeholder) != placeholder:
                 conflicting.add(label)
+    # A field labelled with another field's placeholder text is that field on another
+    # form: a Lite BookStack editor labelled its body "Write your page content here..."
+    # (the create form's placeholder, under label "Page content") with no placeholder,
+    # and the reopen test, which finds the body by placeholder, failed.
+    hints = {placeholder for placeholder in seen.values()}
     changes = []
     for uid, node in design["elements"].items():
         prop = node.setdefault("prop", {})
         label = prop.get("label")
-        if node.get("type") not in FIELD_TYPES or label not in seen or label in conflicting:
+        if node.get("type") not in FIELD_TYPES or prop.get("placeholder") or label in conflicting:
             continue
-        if not prop.get("placeholder"):
+        if label in seen:
             prop["placeholder"] = seen[label]
-            changes.append({"element": uid, "label": label, "placeholder": seen[label]})
+        elif label in hints:
+            prop["placeholder"] = label
+        else:
+            continue
+        changes.append({"element": uid, "label": label, "placeholder": prop["placeholder"]})
     return changes
 
 
@@ -629,6 +641,56 @@ def region_content_issues(design: dict, text: str = "") -> dict:
     return issues
 
 
+class ContainedControlError(ValueError):
+    """A control the requirement places inside a named container sits outside it."""
+    def __init__(self, issues):
+        super().__init__(f"Controls outside the container the requirement puts them in: {issues}")
+        self.feedback = {"controls_outside_container": issues,
+            "repair": "The requirement names these controls as part of the container: "
+                "'\"Note archived\"(role=status) with \"Undo\"(role=button)' means the Undo "
+                "button is a descendant of the status element, and tests look for it inside "
+                "that element. Make the container the parent (or an ancestor) of the control "
+                "on the listed page, keeping the container's role and name."}
+
+
+CONTAINED_CONTROL = re.compile(r'"([^"]+)"\(role=([a-z]+)\) (?:with|containing|offering|exposing)'
+    r'(?: an?| the)? "([^"]+)"\(role=[a-z]+\)')
+
+
+def contained_control_issues(design: dict, text: str = "") -> dict:
+    """Controls stated as part of a container that the design puts beside it.
+
+    The requirement phrase '"A"(role=R) with "B"(role=S)' (also containing, offering,
+    exposing) makes B part of A; official tests chain the locators, as in Keep's
+    getByRole('status', {name: 'Note archived'}).getByRole('button', {name: 'Undo'}).
+    A Lite Keep design made the status text a sibling of Undo and lost three tests.
+
+    On each page holding both a container with role R (named A, or with a templated
+    name that can become A) and an element whose fixed text or label is B, at least
+    one such B must descend from such a container. Pages missing either are skipped.
+    """
+    statements = {(container, role, control) for container, role, control in CONTAINED_CONTROL.findall(text)}
+    issues = {}
+    for pid in design["pages"]:
+        elements = page_elements(design, pid)
+
+        def ancestors(uid):
+            seen = []
+            while (uid := elements.get(uid, {}).get("parent")) in elements:
+                seen.append(uid)
+            return seen
+        for container, role, control in statements:
+            holders = {uid for uid, node in elements.items() if node.get("prop", {}).get("role") == role
+                and isinstance(label := node.get("prop", {}).get("label"), str)
+                and (label == container or "{" in label)}
+            controls = [uid for uid, node in elements.items()
+                if control in (node.get("prop", {}).get("text"), node.get("prop", {}).get("label"))]
+            if holders and controls and not any(holders & set(ancestors(uid)) for uid in controls):
+                issues.setdefault(pid, []).append({"container": container, "role": role,
+                    "control": control, "control_elements": controls, "container_elements": sorted(holders)})
+    return issues
+
+
 def requirement_text(tree) -> str:
     """All requirement descriptions and scenario steps, for checks that follow the text."""
     import json as _json
@@ -678,6 +740,9 @@ def apply_proposal(design, proposal, rid, tree):
     differences = region_content_issues(updated, requirement_text(tree))
     if differences:
         raise RegionContentError(differences)
+    outside = contained_control_issues(updated, requirement_text(tree))
+    if outside:
+        raise ContainedControlError(outside)
     from infrastructure.stages.frontend.ui.testing import existence_suite  # testing imports this module
     unrenderable = {}
     for pid in updated["pages"]:
