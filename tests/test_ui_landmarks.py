@@ -209,3 +209,28 @@ class PlaceholderHintTest(unittest.TestCase):
         self.assertEqual(design["elements"]["UI-edit-body"]["prop"]["placeholder"], hint)
         self.assertNotIn("placeholder", design["elements"]["UI-other"]["prop"])
         self.assertEqual([change["element"] for change in changes], ["UI-edit-body"])
+
+
+class NavigationNamesakeTest(unittest.TestCase):
+    def design(self, submit_text):
+        return {"pages": {"signin": {"root": "UI-page"}}, "elements": {
+            "UI-page": {"type": "page", "parent": None, "prop": {}},
+            "UI-nav": {"type": "container", "parent": "UI-page", "prop": {"role": "navigation"}},
+            "UI-nav-signin": {"type": "button", "parent": "UI-nav",
+                "prop": {"text": "Sign in", "destination": "UI-page"}},
+            "UI-form": {"type": "form", "parent": "UI-page", "prop": {}},
+            "UI-submit": {"type": "button", "parent": "UI-form", "prop": {"text": submit_text}}}}
+
+    def test_navigation_button_sharing_a_page_buttons_name_becomes_a_link(self):
+        from infrastructure.stages.frontend.ui.design import disambiguate_navigation_buttons
+        design = self.design("Sign in")
+        self.assertEqual(disambiguate_navigation_buttons(design),
+            [{"page": "signin", "element": "UI-nav-signin", "text": "Sign in"}])
+        self.assertEqual(design["elements"]["UI-nav-signin"]["type"], "link")
+        self.assertEqual(design["elements"]["UI-submit"]["type"], "button")
+
+    def test_navigation_button_without_a_namesake_stays_a_button(self):
+        from infrastructure.stages.frontend.ui.design import disambiguate_navigation_buttons
+        design = self.design("Log in")
+        self.assertEqual(disambiguate_navigation_buttons(design), [])
+        self.assertEqual(design["elements"]["UI-nav-signin"]["type"], "button")

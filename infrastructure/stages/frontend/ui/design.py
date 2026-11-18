@@ -546,6 +546,45 @@ def align_item_roles(design: dict) -> list[dict]:
     return changes
 
 
+def disambiguate_navigation_buttons(design: dict) -> list[dict]:
+    """Make a navigation button a link when its page has another button with its name.
+
+    A Lite PrestaShop sign-in page had "Sign in" in the global navigation and as the
+    form's submit, both buttons; the official helper opens Sign in through the
+    navigation (button or link accepted) and then clicks the page's only button named
+    Sign in, so 13 of 32 tests stopped on a strict-mode violation. A link with the
+    same destination still opens the page from the navigation and leaves one button.
+
+    Only buttons with fixed text and a destination, inside a navigation or banner
+    container, change, and only on pages where a button outside those containers has
+    the same text. A sidebar "Notes" button with no namesake stays a button.
+    """
+    elements = design["elements"]
+
+    def ancestors(uid):
+        chain, current = [], elements.get(uid, {}).get("parent")
+        while current in elements and current not in chain:
+            chain.append(current)
+            current = elements[current].get("parent")
+        return chain
+
+    def in_navigation(uid):
+        return any(elements[a].get("prop", {}).get("role") in ("navigation", "banner") for a in ancestors(uid))
+    changes = []
+    for pid in design["pages"]:
+        members = page_elements(design, pid)
+        buttons = {uid: node.get("prop", {}).get("text") for uid, node in members.items()
+            if node.get("type") == "button" and isinstance(node.get("prop", {}).get("text"), str)}
+        outside = {text for uid, text in buttons.items() if not in_navigation(uid)}
+        for uid, text in buttons.items():
+            prop = elements[uid].get("prop", {})
+            if "{" in text or text not in outside or not prop.get("destination") or not in_navigation(uid):
+                continue
+            elements[uid]["type"] = "link"
+            changes.append({"page": pid, "element": uid, "text": text})
+    return changes
+
+
 def align_destinations(design: dict) -> list[dict]:
     """Copy a control's destination to same-text controls that have none.
 
@@ -714,6 +753,7 @@ def normalize_design(design, tree):
     align_field_placeholders(design)
     align_item_roles(design)
     align_destinations(design)
+    disambiguate_navigation_buttons(design)
     return design
 
 
