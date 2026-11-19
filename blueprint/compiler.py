@@ -41,6 +41,7 @@ class Section:
     path: str
     depends: list[str]
     body: str
+    covers: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -54,12 +55,15 @@ def parse_blueprint(task_dir: Path) -> Blueprint:
     text = (task_dir / "blueprint.md").read_text(encoding="utf-8")
     parts = re.split(r"^## File: (.+)$", text, flags=re.M)
     shared = parts[0].split("## Shared context", 1)[-1].strip()
-    blueprint = Blueprint(task_dir.name, shared)
+    common = (ROOT / "common.md").read_text(encoding="utf-8") if (ROOT / "common.md").is_file() else ""
+    blueprint = Blueprint(task_dir.name, (common + "\n\n# Task-specific context\n\n" + shared).strip())
     for index in range(1, len(parts), 2):
         path, body = parts[index].strip(), parts[index + 1].strip()
         match = re.search(r"^Depends on:\s*(.*)$", body, flags=re.M)
         depends = [item.strip() for item in (match.group(1) if match else "").split(",") if item.strip() and item.strip() != "-"]
-        blueprint.sections.append(Section(path, depends, body))
+        covered = re.search(r"^Covers:\s*(.*)$", body, flags=re.M)
+        covers = [item.strip() for item in (covered.group(1) if covered else "all").split(",") if item.strip()]
+        blueprint.sections.append(Section(path, depends, body, covers))
     return blueprint
 
 
@@ -136,7 +140,7 @@ def extract_code(text: str) -> str:
 
 def extract_files(text: str) -> dict[str, str]:
     files = {}
-    for match in re.finditer(r"=== FILE: (.+?) ===\s*\n```[\w.+-]*\n(.*?)```", text, flags=re.S):
+    for match in re.finditer(r"=+ ?FILE: ?`?([^\s`=]+)`? ?=*\s*\n```[\w.+-]*\n(.*?)```", text, flags=re.S):
         files[match.group(1).strip()] = match.group(2).rstrip() + "\n"
     return files
 
@@ -253,19 +257,40 @@ class Compiler:
     def source_files(self, blueprint: Blueprint) -> dict[str, str]:
         return {section.path: (self.output / section.path).read_text(encoding="utf-8") for section in blueprint.sections if (self.output / section.path).is_file()}
 
+    def relevant(self, blueprint: Blueprint, problem: str) -> list[Section]:
+        """Sections worth showing for a problem: files named in it, sections covering a failing
+        requirement, and their direct dependencies. Large tasks do not fit in one prompt."""
+        failing = set(re.findall(r"REQ-[\d.]+\d", problem))
+        named = {section.path for section in blueprint.sections if section.path in problem}
+        def covers(section: Section) -> bool:
+            return any(item != "all" and any(req == item or req.startswith(item + ".") or item.startswith(req + ".") for req in failing)
+                       for item in section.covers)
+        specific = {section.path for section in blueprint.sections if section.path in named or covers(section)}
+        if not specific:
+            return blueprint.sections
+        chosen = set(specific)
+        for section in blueprint.sections:
+            if section.path in specific:
+                chosen.update(section.depends)
+        chosen.update(path for path in ("frontend/src/App.tsx", "frontend/src/api.ts", "backend/src/seed.ts") if any(s.path == path for s in blueprint.sections))
+        return [section for section in blueprint.sections if section.path in chosen]
+
     def repair(self, blueprint: Blueprint, problem: str) -> list[str]:
-        sources = self.source_files(blueprint)
-        user = (f"# Blueprint\n{blueprint.shared}\n\n" + "\n\n".join(f"## {s.path}\n{s.body}" for s in blueprint.sections)
-                + "\n\n# Current files\n" + "\n\n".join(f"=== {path} ===\n{content}" for path, content in sources.items())
-                + f"\n\n# Problems to fix\n{problem}")
-        changes = extract_files(self.model.ask(REPAIR_RULES, user))
-        written = []
+        sections = self.relevant(blueprint, problem)
+        sources = {path: content for path, content in self.source_files(blueprint).items() if path in {s.path for s in sections}}
+        budget = int(os.getenv("BLUEPRINT_PROMPT_CHARS", "240000"))
+        spec = "\n\n".join(f"## {s.path}\n{s.body}" for s in sections)
+        files = "\n\n".join(f"=== {path} ===\n{content}" for path, content in sources.items())
+        room = max(20000, budget - len(blueprint.shared) - len(spec) - len(files))
+        user = (f"# Blueprint\n{blueprint.shared}\n\n{spec}\n\n# Current files (editable)\n{files}\n\n# Problems to fix\n{problem[:room]}")
+        for attempt in range(2):
+            reply = self.model.ask(REPAIR_RULES, user if attempt == 0 else user + "\n\nReply ONLY with `=== FILE: <path> ===` blocks, each followed by the full file in a fenced code block.")
+            changes = {path: content for path, content in extract_files(reply).items() if path in sources and path not in TEMPLATE_OWNED}
+            if changes:
+                break
         for path, content in changes.items():
-            if path in TEMPLATE_OWNED or path not in sources:
-                continue
             (self.output / path).write_text(content, encoding="utf-8")
-            written.append(path)
-        return written
+        return sorted(changes)
 
     def snapshot(self, blueprint: Blueprint) -> dict[str, str]:
         return self.source_files(blueprint)
@@ -290,7 +315,7 @@ class Compiler:
             self.stage("typecheck", round=attempt, ok=not errors)
             if not errors:
                 break
-            self.stage("type-repair", files=self.repair(blueprint, "TypeScript errors:\n" + errors[:12000]))
+            self.stage("type-repair", files=self.repair(blueprint, "TypeScript errors:\n" + errors[:20000]))
 
         best = (-1, self.snapshot(blueprint))
         for attempt in range(int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")) + 1):
@@ -306,7 +331,7 @@ class Compiler:
                 self.restore(best[1])
             if not failures or attempt == int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")):
                 break
-            context = self.failure_context(failures[:8])
+            context = self.failure_context(failures[:10])
             self.stage("test-repair", files=self.repair(blueprint, f"{len(failures)} acceptance tests fail. Fix the causes.\n" + context[:60000]))
         self.restore(best[1])
 
