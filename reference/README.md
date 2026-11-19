@@ -31,3 +31,4 @@ python scripts/run_official_tests.py reference/<task> --task arc-bench-web--<tas
 | stackoverflow | 66/66 |
 | prestashop | 86/86 |
 | ctrip | 152/152 |
+| 12306 | 142/142 |
