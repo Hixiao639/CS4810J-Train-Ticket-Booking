@@ -27,3 +27,4 @@ python scripts/run_official_tests.py reference/<task> --task arc-bench-web--<tas
 | Task | Full suite |
 | --- | --- |
 | keep | 33/33 |
+| bookstack | 35/35 |

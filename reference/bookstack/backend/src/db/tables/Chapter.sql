@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS "Chapter" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "book_id" INTEGER NOT NULL REFERENCES "Book" ("id") ON DELETE CASCADE,
+    "name" TEXT NOT NULL,
+    "description" TEXT NOT NULL DEFAULT '',
+    "updated_seq" INTEGER NOT NULL DEFAULT 0
+);

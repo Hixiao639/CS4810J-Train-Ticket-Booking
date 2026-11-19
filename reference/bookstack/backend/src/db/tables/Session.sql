@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS "Session" (
+    "token" TEXT PRIMARY KEY,
+    "user_id" INTEGER NOT NULL REFERENCES "User" ("id") ON DELETE CASCADE,
+    "remember" INTEGER NOT NULL DEFAULT 0
+);
