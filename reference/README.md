@@ -29,3 +29,4 @@ python scripts/run_official_tests.py reference/<task> --task arc-bench-web--<tas
 | keep | 33/33 |
 | bookstack | 35/35 |
 | stackoverflow | 66/66 |
+| prestashop | 86/86 |
