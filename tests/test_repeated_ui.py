@@ -58,3 +58,37 @@ class RoleContractTest(unittest.TestCase):
 
     def test_a_text_element_carries_no_role_assertion(self):
         self.assertNotIn('toHaveRole', existence_suite(self.design('text'), 'p'))
+
+
+class DesignedRoleAndStateTest(unittest.TestCase):
+    """Containers with a designed role and controls with a designed state are checked too."""
+
+    def design(self, elements, bindings=None):
+        return {'pages': {'p': {'root': 'root', 'route': '/p', 'fixtures': {'default': {}}}},
+                'bindings': bindings or {}, 'elements': {'root': {'type': 'page', 'data': []}} | elements}
+
+    def test_a_status_container_asserts_role_and_resolved_name(self):
+        suite = existence_suite(self.design(
+            {'notice': {'type': 'container', 'parent': 'root', 'data': ['archive.status'],
+                        'prop': {'role': 'status', 'label': '{status}'}}},
+            {'archive.status': {'initial': 'Note archived'}}), 'p')
+        self.assertIn('getByTestId("notice")).toHaveRole("status")', suite)
+        self.assertIn('getByTestId("notice")).toHaveAccessibleName("Note archived")', suite)
+
+    def test_a_container_without_role_is_still_skipped(self):
+        suite = existence_suite(self.design({'box': {'type': 'container', 'parent': 'root', 'data': []}}), 'p')
+        self.assertNotIn('getByTestId("box")', suite)
+
+    def test_pressed_state_follows_its_variable_in_both_values(self):
+        pin = {'pin': {'type': 'button', 'parent': 'root', 'data': ['note.pinned'],
+                       'prop': {'text': 'Pin note', 'pressed': {'var': 'note.pinned'}}}}
+        off = existence_suite(self.design(pin, {'note.pinned': {'initial': False}}), 'p')
+        on = existence_suite(self.design(pin, {'note.pinned': {'initial': True}}), 'p')
+        self.assertIn('toHaveAttribute("aria-pressed", "false")', off)
+        self.assertIn('toHaveAttribute("aria-pressed", "true")', on)
+
+    def test_current_is_only_asserted_when_true(self):
+        nav = lambda value: {'notes': {'type': 'button', 'parent': 'root', 'data': [],
+                                       'prop': {'text': 'Notes', 'current': value}}}
+        self.assertIn('toHaveAttribute("aria-current", "true")', existence_suite(self.design(nav(True)), 'p'))
+        self.assertNotIn('aria-current', existence_suite(self.design(nav(False)), 'p'))

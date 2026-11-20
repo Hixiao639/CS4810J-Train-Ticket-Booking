@@ -6,6 +6,7 @@ from pathlib import Path
 
 from infrastructure.utils.presentation.console import show_panel
 from infrastructure.utils.presentation.logging import console_log
+from infrastructure.utils import budget
 from infrastructure.utils.files import save_json
 from infrastructure.utils.snapshots import MANIFEST, restore_snapshot, save_snapshot, snapshot_root, stage_index
 
@@ -46,7 +47,7 @@ class Compiler:
         deployable result and keeps the failing exit code.
         """
         for stage in self.report["stages"].values():
-            if stage["status"] in {"FAILED", "INTERRUPTED"}:
+            if stage["status"] in {"FAILED", "INTERRUPTED", "BUDGET_STOPPED"}:
                 return False
             build = (stage.get("verification") or {}).get("build")
             if isinstance(build, dict) and build.get("status") == "FAILED":
@@ -61,7 +62,8 @@ class Compiler:
             try:
                 result = getattr(import_module(module), function)(*arguments, **options)
             except BaseException as error:
-                self.report["status"] = "INTERRUPTED" if isinstance(error, KeyboardInterrupt) else "FAILED"
+                self.report["status"] = ("INTERRUPTED" if isinstance(error, KeyboardInterrupt)
+                    else "BUDGET_STOPPED" if isinstance(error, budget.BudgetStop) else "FAILED")
                 self.report["stages"][module] = {"status": self.report["status"], "error": str(error)}
                 save_json(self.arc_dir / "compilation.json", self.report)
                 raise
@@ -139,9 +141,23 @@ class Compiler:
             + (f"\nResumed at pass {start:02d} from {self.resumed_from['source']}" if start else "")
             + f"\nDetailed model logs: {'enabled' if self.model_log else 'disabled'}")
         paths = {"input": self.input_dir, "arc": self.arc_dir, "output": self.output_dir}
+        requirement = self.input_dir / "requirements.yaml"
+        requirement_bytes = requirement.stat().st_size if requirement.is_file() else 0
         for module, function, key, roles in self.STAGES[start:]:
             options = {"port": self.port} if module == "00_project_initialization" else {}
-            self.artifacts[key] = self._run(module, function, *(paths[role] for role in roles), **options)
+            try:
+                budget.begin_pass(module, requirement_bytes)
+            except budget.BudgetStop as error:
+                # Stopping before the pass leaves the previous snapshot as the resume point.
+                self.current_stage = module + ".py"
+                self.report["status"] = "BUDGET_STOPPED"
+                self.report["stages"][module] = {"status": "BUDGET_STOPPED", "error": str(error)}
+                save_json(self.arc_dir / "compilation.json", self.report)
+                raise
+            try:
+                self.artifacts[key] = self._run(module, function, *(paths[role] for role in roles), **options)
+            finally:
+                budget.end_pass()
             if self.snapshots:
                 save_snapshot(self.output_dir, self.snapshot_dir, module)
         self.current_stage = None

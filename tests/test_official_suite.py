@@ -29,3 +29,12 @@ class OfficialSuiteTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NestedSuiteFileTest(unittest.TestCase):
+    def test_install_creates_subdirectories_for_fixture_files(self):
+        payload = {"files": [{"path": "fixtures/data.ts", "content": "// data"}]}
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            install(output, payload)
+            self.assertEqual((output / "frontend/tests/official/fixtures/data.ts").read_text(), "// data")

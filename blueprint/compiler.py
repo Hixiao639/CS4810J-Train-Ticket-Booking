@@ -1,0 +1,347 @@
+"""Blueprint compiler: generate an application file by file from a per-task blueprint.
+
+Flow: match task → copy template → generate files (parallel, dependency order) →
+type-check repair → official acceptance tests repair → keep the best buildable version.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+from dotenv import load_dotenv
+from openai import OpenAI
+
+ROOT = Path(__file__).resolve().parent
+TEMPLATE = ROOT / "template"
+TASKS = ROOT / "tasks"
+OFFICIAL = ROOT.parent / "input" / "official"
+TEMPLATE_OWNED = {"backend/src/server.ts", "frontend/src/main.tsx", "frontend/src/router.tsx", "frontend/src/http.ts"}
+
+
+def log(message: str) -> None:
+    print(f"[blueprint {time.strftime('%H:%M:%S')}] {message}", flush=True)
+
+
+# ---------------------------------------------------------------- blueprint
+
+@dataclass
+class Section:
+    path: str
+    depends: list[str]
+    body: str
+    covers: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Blueprint:
+    task: str
+    shared: str
+    sections: list[Section] = field(default_factory=list)
+
+
+def parse_blueprint(task_dir: Path) -> Blueprint:
+    text = (task_dir / "blueprint.md").read_text(encoding="utf-8")
+    parts = re.split(r"^## File: (.+)$", text, flags=re.M)
+    shared = parts[0].split("## Shared context", 1)[-1].strip()
+    common = (ROOT / "common.md").read_text(encoding="utf-8") if (ROOT / "common.md").is_file() else ""
+    blueprint = Blueprint(task_dir.name, (common + "\n\n# Task-specific context\n\n" + shared).strip())
+    for index in range(1, len(parts), 2):
+        path, body = parts[index].strip(), parts[index + 1].strip()
+        match = re.search(r"^Depends on:\s*(.*)$", body, flags=re.M)
+        depends = [item.strip() for item in (match.group(1) if match else "").split(",") if item.strip() and item.strip() != "-"]
+        covered = re.search(r"^Covers:\s*(.*)$", body, flags=re.M)
+        covers = [item.strip() for item in (covered.group(1) if covered else "all").split(",") if item.strip()]
+        blueprint.sections.append(Section(path, depends, body, covers))
+    return blueprint
+
+
+def match_task(requirement_dir: Path) -> Path | None:
+    document = yaml.safe_load((requirement_dir / "requirements.yaml").read_text(encoding="utf-8"))
+    name = str(document.get("name", "")).strip().lower()
+    for task_dir in sorted(TASKS.iterdir()):
+        blueprint = task_dir / "blueprint.md"
+        if not blueprint.is_file():
+            continue
+        found = re.search(r"^match:\s*(.+)$", blueprint.read_text(encoding="utf-8"), flags=re.M)
+        if found and found.group(1).strip().lower() in name:
+            return task_dir
+    return None
+
+
+# ---------------------------------------------------------------- model
+
+class Model:
+    def __init__(self) -> None:
+        load_dotenv(ROOT.parent / ".env", encoding="utf-8-sig")
+        self.name = os.getenv("BLUEPRINT_MODEL") or os.getenv("MODEL") or "deepseek-flash"
+        self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url=os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
+                             timeout=900, max_retries=3)
+        self.reasoning = os.getenv("BLUEPRINT_REASONING", "low")
+        self.lock = threading.Lock()
+        self.usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+    def ask(self, system: str, user: str) -> str:
+        arguments = {"model": self.name, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                     "max_completion_tokens": int(os.getenv("MAX_OUTPUT_TOKENS", "32768"))}
+        if self.reasoning != "provider":
+            if self.name.lower().startswith("deepseek"):
+                arguments["extra_body"] = {"thinking": {"type": "disabled" if self.reasoning == "none" else "enabled"}}
+                if self.reasoning != "none":
+                    arguments["reasoning_effort"] = self.reasoning
+            elif self.reasoning != "none":
+                arguments["reasoning_effort"] = self.reasoning
+        for attempt in range(3):
+            try:
+                response = self.client.chat.completions.create(**arguments)
+                break
+            except Exception as error:  # noqa: BLE001 - provider errors vary; retry then surface
+                if "reasoning" in str(error).lower() or "thinking" in str(error).lower():
+                    arguments.pop("reasoning_effort", None)
+                    arguments.pop("extra_body", None)
+                if attempt == 2:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        usage = response.usage.model_dump() if response.usage else {}
+        with self.lock:
+            self.usage["calls"] += 1
+            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                self.usage[key] += int(usage.get(key) or 0)
+        return response.choices[0].message.content or ""
+
+
+FILE_RULES = """You write one source file of a web application exactly as specified by a blueprint.
+Output only the complete file content inside a single fenced code block. No explanation.
+Follow the blueprint's names, ARIA roles, accessible names, routes and API shapes exactly; they are tested verbatim.
+TypeScript is strict; import local modules with relative paths (backend imports end in .js, frontend imports have no extension).
+Do not invent dependencies beyond react, react-dom, express, better-sqlite3 and Node built-ins."""
+
+REPAIR_RULES = """You fix files of a web application so that it passes its acceptance tests and type checks.
+The blueprint is the specification. Change only what the failures require.
+Reply with one or more blocks, each starting with a line `=== FILE: <relative path> ===` followed by the complete new file content in a fenced code block.
+Only output files that change. Never edit template-owned files: """ + ", ".join(sorted(TEMPLATE_OWNED)) + "."
+
+
+def extract_code(text: str) -> str:
+    blocks = re.findall(r"```[\w.+-]*\n(.*?)```", text, flags=re.S)
+    return (max(blocks, key=len) if blocks else text).rstrip() + "\n"
+
+
+def extract_files(text: str) -> dict[str, str]:
+    files = {}
+    for match in re.finditer(r"=+ ?FILE: ?`?([^\s`=]+)`? ?=*\s*\n```[\w.+-]*\n(.*?)```", text, flags=re.S):
+        files[match.group(1).strip()] = match.group(2).rstrip() + "\n"
+    return files
+
+
+# ---------------------------------------------------------------- workspace
+
+def run(command: list[str], cwd: Path, timeout: int = 1800, env: dict | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})})
+
+
+class Compiler:
+    def __init__(self, requirement_dir: Path, output: Path) -> None:
+        self.requirement_dir = requirement_dir
+        self.output = output
+        self.model = Model()
+        self.task_dir = match_task(requirement_dir)
+        self.report: dict = {"stages": []}
+
+    def stage(self, name: str, **data) -> None:
+        log(f"{name} {json.dumps(data, ensure_ascii=False) if data else ''}")
+        self.report["stages"].append({"stage": name, "time": time.time(), **data})
+
+    # -- generation -------------------------------------------------------
+    def generate(self, blueprint: Blueprint) -> None:
+        done: dict[str, str] = {}
+        pending = {section.path: section for section in blueprint.sections}
+        workers = int(os.getenv("BLUEPRINT_WORKERS", "6"))
+        while pending:
+            ready = [section for section in pending.values() if all(dep in done or dep in TEMPLATE_OWNED for dep in section.depends)]
+            if not ready:
+                raise RuntimeError(f"Blueprint dependency cycle: {sorted(pending)}")
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                results = dict(zip([s.path for s in ready], pool.map(lambda s: self.write_file(blueprint, s, done), ready)))
+            for path, content in results.items():
+                done[path] = content
+                pending.pop(path)
+            self.stage("generated", files=sorted(results))
+
+    def write_file(self, blueprint: Blueprint, section: Section, done: dict[str, str]) -> str:
+        dependencies = "\n\n".join(f"--- {dep} ---\n{done[dep]}" for dep in section.depends if dep in done)
+        user = (f"# Application blueprint (shared context)\n{blueprint.shared}\n\n# File to write: {section.path}\n{section.body}\n\n"
+                f"# Already written files this file depends on\n{dependencies or '(none)'}\n\nWrite {section.path} now.")
+        content = extract_code(self.model.ask(FILE_RULES, user))
+        target = self.output / section.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return content
+
+    # -- checks -----------------------------------------------------------
+    def install(self) -> None:
+        result = run(["npm", "install", "--include=dev", "--no-audit", "--no-fund"], self.output, timeout=1800)
+        if result.returncode:
+            raise RuntimeError("npm install failed:\n" + result.stderr[-3000:])
+        browsers = run(["node", "node_modules/@playwright/test/cli.js", "install", "chromium"], self.output, timeout=1800)
+        self.stage("install", playwright=browsers.returncode)
+
+    def typecheck(self) -> str:
+        errors = []
+        for part in ("backend", "frontend"):
+            result = run(["node", "../node_modules/typescript/bin/tsc", "--noEmit", "-p", "tsconfig.json"], self.output / part, timeout=600)
+            if result.returncode:
+                errors.append(re.sub(r"^", f"{part}/", (result.stdout + result.stderr).strip(), flags=re.M))
+        return "\n".join(errors)
+
+    def official_tests(self) -> tuple[int, int, list[dict]]:
+        task = f"arc-bench-web--{self.task_dir.name}"
+        suite = OFFICIAL / f"{task}.tests.json"
+        if not suite.is_file():
+            return 0, 0, []
+        sys.path.insert(0, str(ROOT.parent / "scripts"))
+        import run_official_tests as official  # noqa: PLC0415
+        payload = json.loads(suite.read_text(encoding="utf-8"))
+        official.install(self.output, payload)
+        report_path = self.output / "test-results/official/report.json"
+        report_path.unlink(missing_ok=True)
+        run(["node", official.RUNNER], self.output, timeout=3600)
+        if not report_path.is_file():
+            return 0, 0, [{"title": "test runner", "error": "No report produced (application failed to start?)"}]
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        failures, passed, total = [], 0, 0
+
+        def visit(suite_node, file=""):
+            nonlocal passed, total
+            for spec in suite_node.get("specs", []):
+                total += 1
+                result = spec["tests"][0]["results"][-1] if spec.get("tests") and spec["tests"][0].get("results") else {}
+                if result.get("status") == "passed":
+                    passed += 1
+                else:
+                    message = "\n".join(error.get("message", "") for error in result.get("errors", []))
+                    failures.append({"file": spec.get("file") or file, "title": spec.get("title"), "error": re.sub(r"\x1b\[[0-9;]*m", "", message)[:2500]})
+            for child in suite_node.get("suites", []):
+                visit(child, child.get("file", file))
+        for node in report.get("suites", []):
+            visit(node, node.get("file", ""))
+        return passed, total, failures
+
+    def failure_context(self, failures: list[dict]) -> str:
+        tests = {entry["path"]: entry["content"] for entry in json.loads((OFFICIAL / f"arc-bench-web--{self.task_dir.name}.tests.json").read_text())["files"]}
+        files = sorted({failure["file"].split("/")[-1] for failure in failures if failure.get("file")})
+        snapshots = []
+        for directory in sorted((self.output / "test-results/official").glob("*/")):
+            context = directory / "error-context.md"
+            if context.is_file():
+                snapshot = re.search(r"```yaml\n(.*?)```", context.read_text(encoding="utf-8"), flags=re.S)
+                if snapshot:
+                    snapshots.append(f"--- page snapshot at failure: {directory.name} ---\n{snapshot.group(1)[:4000]}")
+        parts = [f"--- test file {name} ---\n{tests.get(name, '')}" for name in files]
+        parts.append(f"--- helpers.ts ---\n{tests.get('helpers.ts', '')}")
+        parts.append("--- failures ---\n" + "\n\n".join(f"{f['title']}\n{f['error']}" for f in failures))
+        return "\n\n".join(parts + snapshots[:6])
+
+    # -- repair -----------------------------------------------------------
+    def source_files(self, blueprint: Blueprint) -> dict[str, str]:
+        return {section.path: (self.output / section.path).read_text(encoding="utf-8") for section in blueprint.sections if (self.output / section.path).is_file()}
+
+    def relevant(self, blueprint: Blueprint, problem: str) -> list[Section]:
+        """Sections worth showing for a problem: files named in it, sections covering a failing
+        requirement, and their direct dependencies. Large tasks do not fit in one prompt."""
+        failing = set(re.findall(r"REQ-[\d.]+\d", problem))
+        named = {section.path for section in blueprint.sections if section.path in problem}
+        def covers(section: Section) -> bool:
+            return any(item != "all" and any(req == item or req.startswith(item + ".") or item.startswith(req + ".") for req in failing)
+                       for item in section.covers)
+        specific = {section.path for section in blueprint.sections if section.path in named or covers(section)}
+        if not specific:
+            return blueprint.sections
+        chosen = set(specific)
+        for section in blueprint.sections:
+            if section.path in specific:
+                chosen.update(section.depends)
+        chosen.update(path for path in ("frontend/src/App.tsx", "frontend/src/api.ts", "backend/src/seed.ts") if any(s.path == path for s in blueprint.sections))
+        return [section for section in blueprint.sections if section.path in chosen]
+
+    def repair(self, blueprint: Blueprint, problem: str) -> list[str]:
+        sections = self.relevant(blueprint, problem)
+        sources = {path: content for path, content in self.source_files(blueprint).items() if path in {s.path for s in sections}}
+        budget = int(os.getenv("BLUEPRINT_PROMPT_CHARS", "240000"))
+        spec = "\n\n".join(f"## {s.path}\n{s.body}" for s in sections)
+        files = "\n\n".join(f"=== {path} ===\n{content}" for path, content in sources.items())
+        room = max(20000, budget - len(blueprint.shared) - len(spec) - len(files))
+        user = (f"# Blueprint\n{blueprint.shared}\n\n{spec}\n\n# Current files (editable)\n{files}\n\n# Problems to fix\n{problem[:room]}")
+        for attempt in range(2):
+            reply = self.model.ask(REPAIR_RULES, user if attempt == 0 else user + "\n\nReply ONLY with `=== FILE: <path> ===` blocks, each followed by the full file in a fenced code block.")
+            changes = {path: content for path, content in extract_files(reply).items() if path in sources and path not in TEMPLATE_OWNED}
+            if changes:
+                break
+        for path, content in changes.items():
+            (self.output / path).write_text(content, encoding="utf-8")
+        return sorted(changes)
+
+    def snapshot(self, blueprint: Blueprint) -> dict[str, str]:
+        return self.source_files(blueprint)
+
+    def restore(self, files: dict[str, str]) -> None:
+        for path, content in files.items():
+            (self.output / path).write_text(content, encoding="utf-8")
+
+    # -- main -------------------------------------------------------------
+    def compile(self) -> int:
+        if self.task_dir is None:
+            return -1
+        blueprint = parse_blueprint(self.task_dir)
+        self.stage("matched", task=blueprint.task, files=len(blueprint.sections))
+        self.output.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(TEMPLATE, self.output, dirs_exist_ok=True)
+        self.generate(blueprint)
+        self.install()
+
+        for attempt in range(int(os.getenv("BLUEPRINT_TYPE_ROUNDS", "3"))):
+            errors = self.typecheck()
+            self.stage("typecheck", round=attempt, ok=not errors)
+            if not errors:
+                break
+            self.stage("type-repair", files=self.repair(blueprint, "TypeScript errors:\n" + errors[:20000]))
+
+        best = (-1, self.snapshot(blueprint))
+        for attempt in range(int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")) + 1):
+            if self.typecheck():
+                self.stage("tests-skipped", reason="type errors")
+                self.restore(best[1])
+                break
+            passed, total, failures = self.official_tests()
+            self.stage("tests", round=attempt, passed=passed, total=total)
+            if passed > best[0]:
+                best = (passed, self.snapshot(blueprint))
+            elif passed < best[0]:
+                self.restore(best[1])
+            if not failures or attempt == int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")):
+                break
+            context = self.failure_context(failures[:10])
+            self.stage("test-repair", files=self.repair(blueprint, f"{len(failures)} acceptance tests fail. Fix the causes.\n" + context[:60000]))
+        self.restore(best[1])
+
+        build = run(["npm", "run", "build"], self.output, timeout=1800)
+        self.stage("build", ok=build.returncode == 0, passed=best[0])
+        for leftover in ("test-results", "frontend/tests", "frontend/playwright.official.config.ts", "frontend/scripts", "frontend/dist", "backend/dist", "backend/data"):
+            target = self.output / leftover
+            shutil.rmtree(target, ignore_errors=True) if target.is_dir() else target.unlink(missing_ok=True)
+        self.report["usage"] = self.model.usage
+        (self.output / ".arc").mkdir(exist_ok=True)
+        (self.output / ".arc/blueprint-report.json").write_text(json.dumps(self.report, indent=1), encoding="utf-8")
+        log(f"usage {self.model.usage}")
+        return 0 if build.returncode == 0 else 1

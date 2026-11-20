@@ -1,0 +1,9 @@
+node_modules/
+backend/dist/
+frontend/dist/
+backend/data/
+.env
+test-results/
+frontend/tests/official/
+frontend/playwright.official.config.ts
+frontend/scripts/run-official-tests.mjs

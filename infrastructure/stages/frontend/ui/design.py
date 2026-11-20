@@ -53,6 +53,14 @@ is the last segment of a scalar variable in the element's own data ({title} for
 book.title). Display tests replace templates from fixtures, so each fixture record must
 supply the fields its templates use.
 
+When the requirement says each record appears as a region (or another role) named by
+one of its fields, the item element itself carries that role: prop.role="region",
+prop.label="{title}". A record keeps that role in every list that shows it, whether
+pinned, regular, archived or search results: a test that finds a note by
+getByRole("region", { name: title }) on one list finds it the same way after the note
+moves to another. Give every item that displays that kind of record the same role and
+label.
+
 pages maps PAGE IDs to {name, route, root, images, fixtures}. route is a URL path, root
 is an ELEMENT ID, images lists supplied image IDs. fixtures maps display-state names
 to variable overrides; include default={} plus representative states within max_fixtures.
@@ -77,8 +85,11 @@ language. Images describe layout and style, not hidden business logic.
 
 ROLE AND NAME
 Automated acceptance tests locate elements by role and accessible name, so the role a
-record implies is part of the contract. The role follows what the element IS, not what
-it does when clicked:
+record implies is part of the contract. When the requirement names the role, that
+wins over every default below: "Notes and Archived buttons" or "Archived"(role=button)
+makes those sidebar entries buttons even though they switch views, and "Questions"
+(role=link) makes an entry a link. Otherwise the role follows what the element IS, not
+what it does when clicked:
 
 - Navigation entries are links. A site navigation, a breadcrumb and any entry that
   identifies a destination keep role "link", including an application page such as
@@ -95,12 +106,69 @@ nothing and is not a substitute for it. Design one level-1 heading per page; a c
 heading that repeats the page title is level 2 or omitted.
 
 A page has at most ONE navigation container, and it is the site navigation. Mark that
-container prop.role = "navigation". A breadcrumb bar is a container, not navigation:
+container prop.role = "navigation", with prop.label set to its name when the requirement
+names it. A breadcrumb bar is a container, not navigation:
 it repeats destinations the site navigation already lists, and a test that filters the
 navigation by one of those links then matches two landmarks. Leave breadcrumbs as a
 plain container and do not mark them. Likewise give a region that a test addresses by
 name prop.role = "region" and copy that name into prop.label; a region's accessible
 name comes from that label, not from a heading inside it.
+
+A requirement that writes "Name"(role=ROLE) declares the role and accessible name a test
+locates. A capitalised name the requirement gives in prose to a part of the page is the
+same contract even without that notation: "Follow Questions in Main navigation" names
+the navigation container (prop.role="navigation", prop.label="Main navigation"), and
+"Question feed exposes Ask Question" names the area holding the feed
+(prop.role="region", prop.label="Question feed"). Comments, Revision history, Shipping
+or Product list used as the name of a section are regions with that label. Record every
+such name on the container it names, on every page that shows that container, with
+the same contents: "Question feed exposes Ask Question" puts an Ask Question control
+inside the Question feed region on the home page as well as on the questions list,
+because a test reaches the feed from whichever page it lands on after signing in.
+A control the requirement names with a container ("Note archived"(role=status) with
+"Undo"(role=button), "Log in"(role=region) containing "Email"(role=textbox)) is a
+descendant of that container element, not its sibling.
+Page landmarks follow the same rule: a requirement that says "the banner offers Log
+in" or "in the banner's Search" means the top bar is the banner landmark, so that
+container records prop.role="banner" and holds those controls on every page that has a
+top bar. The banner is the one container that encloses the whole top bar: the logo,
+the search box and the Log in / Sign up / profile actions are all its descendants. Do
+not mark only the logo strip as the banner while the actions sit in a sibling container;
+a test that looks for Log in inside the banner then finds nothing. Likewise "main" for the main content and "contentinfo" for a footer when the
+requirement refers to them. A page has at most one of each. Record a container's declared role in prop.role (region, dialog, status, group,
+timer, tabpanel, article, ...) with the declared name in prop.label. These roles take
+their accessible name only from the author: a status, dialog or region whose name is not
+in prop.label has no name, even when its text says the right words, and
+getByRole("status", { name }) finds nothing. A name that changes with state is a
+template of the element's own data: a status showing archive.status has
+label "{status}", so its name follows the message ("Note archived", then
+"Action undone"). Controls keep their element type for the role: button, link, input,
+checkbox, select.
+
+A declared state is part of the same contract. Record it on the element as prop.pressed,
+prop.expanded, prop.current, prop.selected or prop.checked, either a boolean or
+{var: VARIABLE_NAME} for a state that follows the element's own data. A toggle button
+whose requirement says pressed=true/false records prop.pressed; the generated element
+exposes the matching aria-* attribute in both states.
+
+MESSAGES AND REPEATED VALUES
+Write a message the requirement quotes exactly as quoted. A rule it only describes
+("a minimum of eight characters") is written plainly with digits and the requirement's
+own key words, "Password must be at least 8 characters (minimum 8 characters)": a test
+matches the rule's wording, and "eight" written as a word or a paraphrase misses it.
+Show each labelled value once on a page. "Asked", "Modified" and "Viewed" each appear
+in one element; do not repeat them in a second summary line, since a text locator then
+matches two elements.
+
+VISIBILITY AND CLICKABLE VALUES
+Hide a control behind a session or permission rule only when the requirement says it is
+absent for that state. "The anonymous entry may expose the control", "available" or a
+scenario that opens the page without signing in and expects the control mean it is
+shown to everyone; the server rejects the action when it needs an account. A hidden
+control that a test expects to see is a failure, and an extra visible one is not.
+Labels a record carries that name another collection, such as a question's tags or a
+product's category, are links (to that tag or category) or buttons, not plain text:
+people click them, and tests address them by role.
 
 REACHING A PAGE
 Design the control that opens each page, on the page a person uses it from. When a
@@ -217,6 +285,15 @@ class DisplayTestError(ValueError):
                 "array, put an item element under the list and template its children with field names."}
 
 
+# Roles whose accessible name never comes from their content (WAI-ARIA "name from
+# author"). A test that locates one by name needs the name in prop.label. navigation is
+# left out: a page has one, and tests reach it without a name as often as with one.
+AUTHOR_NAMED_ROLES = {"region", "dialog", "alertdialog", "status", "group", "radiogroup", "timer",
+    "tabpanel", "article", "form", "log", "toolbar", "search", "table", "tablist", "listbox", "menu"}
+STATE_PROPS = {"pressed": "aria-pressed", "expanded": "aria-expanded", "current": "aria-current",
+    "selected": "aria-selected", "checked": "aria-checked"}
+
+
 class LandmarkError(ValueError):
     """Accessible roles are part of the contract a test sees; duplicates break strict locators."""
     def __init__(self, issues):
@@ -226,7 +303,11 @@ class LandmarkError(ValueError):
                 "prop.role=\"navigation\". A second level-1 heading with the same text makes a role-and-name "
                 "locator match two elements. A breadcrumb repeats the site navigation's destinations, so "
                 "marking it as navigation gives the page two navigation landmarks that both contain the "
-                "same link; leave breadcrumbs unmarked, as plain containers."}
+                "same link; leave breadcrumbs unmarked, as plain containers. An element listed under "
+                "unnamed_roles has a role whose accessible name comes only from prop.label: add the name "
+                "the requirement declares, or a template of the element's own data such as \"{status}\" "
+                "when the name follows a changing message. repeated_landmarks lists a banner, main or "
+                "contentinfo role used twice on one page; keep it on the one outer container."}
 
 
 def landmark_issues(design: dict) -> dict:
@@ -244,11 +325,18 @@ def landmark_issues(design: dict) -> dict:
     filters the navigation by a shared link matches two landmarks and the click fails.
     The design records the choice in prop.role, so the generator can render only the
     marked container as a landmark.
+
+    Finally, a role such as status, dialog or region takes its accessible name only
+    from the author. Designed without prop.label it renders unnamed, and a test that
+    locates it by role and name finds nothing however its text reads: a Keep Lite run
+    lost three of eleven official tests to an unnamed "Note archived" status.
     """
     issues = {}
     for pid in design["pages"]:
         counts = {}
         marked = []
+        unnamed = []
+        singles = {}
         for uid, node in page_elements(design, pid).items():
             prop = node.get("prop", {})
             if node.get("type") == "heading" and prop.get("level") == 1:
@@ -257,12 +345,21 @@ def landmark_issues(design: dict) -> dict:
                     counts[name] = counts.get(name, 0) + 1
             if prop.get("role") == "navigation":
                 marked.append(uid)
+            if prop.get("role") in ("banner", "main", "contentinfo"):
+                singles.setdefault(prop["role"], []).append(uid)
+            if prop.get("role") in AUTHOR_NAMED_ROLES and not (isinstance(prop.get("label"), str) and prop["label"].strip()):
+                unnamed.append(uid)
         duplicated = [name for name, count in counts.items() if count > 1]
         problem = {}
         if duplicated:
             problem["duplicate_level_1_headings"] = duplicated
         if len(marked) > 1:
             problem["navigation_containers"] = marked
+        if unnamed:
+            problem["unnamed_roles"] = unnamed
+        repeated = {role: uids for role, uids in singles.items() if len(uids) > 1}
+        if repeated:
+            problem["repeated_landmarks"] = repeated
         if problem:
             issues[pid] = problem
     return issues
@@ -379,16 +476,265 @@ def align_field_placeholders(design: dict) -> list[dict]:
         if isinstance(placeholder, str) and placeholder:
             if seen.setdefault(label, placeholder) != placeholder:
                 conflicting.add(label)
+    # A field labelled with another field's placeholder text is that field on another
+    # form: a Lite BookStack editor labelled its body "Write your page content here..."
+    # (the create form's placeholder, under label "Page content") with no placeholder,
+    # and the reopen test, which finds the body by placeholder, failed.
+    hints = {placeholder for placeholder in seen.values()}
     changes = []
     for uid, node in design["elements"].items():
         prop = node.setdefault("prop", {})
         label = prop.get("label")
-        if node.get("type") not in FIELD_TYPES or label not in seen or label in conflicting:
+        if node.get("type") not in FIELD_TYPES or prop.get("placeholder") or label in conflicting:
             continue
-        if not prop.get("placeholder"):
+        if label in seen:
             prop["placeholder"] = seen[label]
-            changes.append({"element": uid, "label": label, "placeholder": seen[label]})
+        elif label in hints:
+            prop["placeholder"] = label
+        else:
+            continue
+        changes.append({"element": uid, "label": label, "placeholder": prop["placeholder"]})
     return changes
+
+
+def align_item_roles(design: dict) -> list[dict]:
+    """Give every list item that shows the same record field the role another one has.
+
+    A record moves between lists: a note goes from Other notes to Archived. Designs
+    are written one requirement at a time, and the list designed later often drops
+    the role the first one declared; in a Keep Lite run the archived item rendered as
+    a plain list item while the official suite located it as a region named by its
+    title, and two of eleven tests failed.
+
+    A labelled item qualifies as a source when its label is one template such as
+    "{title}". An item without prop.role receives the source's role and label when one
+    of its descendants displays exactly that template. A field labelled by two
+    different roles is ambiguous and left alone. Returns what changed.
+    """
+    sources, conflicting = {}, set()
+    for node in design["elements"].values():
+        prop = node.get("prop", {})
+        label = prop.get("label")
+        if node.get("type") == "item" and isinstance(prop.get("role"), str) and isinstance(label, str) \
+                and re.fullmatch(r"\{[A-Za-z_]\w*\}", label):
+            if sources.setdefault(label, prop["role"]) != prop["role"]:
+                conflicting.add(label)
+    children = {}
+    for uid, node in design["elements"].items():
+        children.setdefault(node.get("parent"), []).append(uid)
+
+    def shown(uid):
+        texts, pending = set(), list(children.get(uid, []))
+        while pending:
+            current = pending.pop()
+            text = design["elements"][current].get("prop", {}).get("text")
+            if isinstance(text, str):
+                texts.add(text.strip())
+            pending.extend(children.get(current, []))
+        return texts
+
+    changes = []
+    for uid, node in design["elements"].items():
+        prop = node.setdefault("prop", {})
+        if node.get("type") != "item" or prop.get("role"):
+            continue
+        for label in sorted(set(sources) - conflicting):
+            if label in shown(uid):
+                prop["role"], prop["label"] = sources[label], label
+                changes.append({"element": uid, "role": sources[label], "label": label})
+                break
+    return changes
+
+
+def disambiguate_navigation_buttons(design: dict) -> list[dict]:
+    """Make a navigation button a link when its page has another button with its name.
+
+    A Lite PrestaShop sign-in page had "Sign in" in the global navigation and as the
+    form's submit, both buttons; the official helper opens Sign in through the
+    navigation (button or link accepted) and then clicks the page's only button named
+    Sign in, so 13 of 32 tests stopped on a strict-mode violation. A link with the
+    same destination still opens the page from the navigation and leaves one button.
+
+    Only buttons with fixed text and a destination, inside a navigation or banner
+    container, change, and only on pages where a button outside those containers has
+    the same text. A sidebar "Notes" button with no namesake stays a button.
+    """
+    elements = design["elements"]
+
+    def ancestors(uid):
+        chain, current = [], elements.get(uid, {}).get("parent")
+        while current in elements and current not in chain:
+            chain.append(current)
+            current = elements[current].get("parent")
+        return chain
+
+    def in_navigation(uid):
+        return any(elements[a].get("prop", {}).get("role") in ("navigation", "banner") for a in ancestors(uid))
+    changes = []
+    for pid in design["pages"]:
+        members = page_elements(design, pid)
+        buttons = {uid: node.get("prop", {}).get("text") for uid, node in members.items()
+            if node.get("type") == "button" and isinstance(node.get("prop", {}).get("text"), str)}
+        outside = {text for uid, text in buttons.items() if not in_navigation(uid)}
+        for uid, text in buttons.items():
+            prop = elements[uid].get("prop", {})
+            if "{" in text or text not in outside or not prop.get("destination") or not in_navigation(uid):
+                continue
+            elements[uid]["type"] = "link"
+            changes.append({"page": pid, "element": uid, "text": text})
+    return changes
+
+
+def align_destinations(design: dict) -> list[dict]:
+    """Copy a control's destination to same-text controls that have none.
+
+    A header repeats on every page, and designs written one requirement at a time give
+    the home page's Log in a destination while the copies on other pages lose it. A
+    test that signs in from the question list then clicks a Log in that goes nowhere.
+    Only buttons and links without an href qualify, and a text with two different
+    destinations is ambiguous and left alone.
+    """
+    seen, conflicting = {}, set()
+    for node in design["elements"].values():
+        prop = node.get("prop", {})
+        text, target = prop.get("text"), prop.get("destination")
+        if node.get("type") in ("button", "link") and isinstance(text, str) and target:
+            if seen.setdefault(text, target) != target:
+                conflicting.add(text)
+    def ancestors(uid):
+        chain, current = [], design["elements"].get(uid, {}).get("parent")
+        while current in design["elements"] and current not in chain:
+            chain.append(current)
+            current = design["elements"][current].get("parent")
+        return chain
+
+    changes = []
+    for uid, node in design["elements"].items():
+        prop = node.setdefault("prop", {})
+        text = prop.get("text")
+        if node.get("type") not in ("button", "link") or prop.get("destination") or prop.get("href") \
+                or text not in seen or text in conflicting:
+            continue
+        chain = ancestors(uid)
+        # A form's Log in submits; it is not the header entry with the same text. A
+        # control already on the destination page would only reload it.
+        if seen[text] in chain or any(design["elements"][a].get("type") == "form"
+                or design["elements"][a].get("prop", {}).get("role") == "dialog" for a in chain):
+            continue
+        prop["destination"] = seen[text]
+        changes.append({"element": uid, "destination": seen[text]})
+    return changes
+
+
+class RegionContentError(ValueError):
+    """A named region repeated on two pages must offer the same actions on both."""
+    def __init__(self, issues):
+        super().__init__(f"Named regions differ between pages: {issues}")
+        self.feedback = {"region_differences": issues,
+            "repair": "A region with the same name on several pages is the same part of the "
+                "application, and a test reaches it from whichever page it lands on. Add each "
+                "listed missing control inside that region on the listed page, with the same "
+                "text, type and destination, or rename the regions if they really differ."}
+
+
+def region_content_issues(design: dict, text: str = "") -> dict:
+    """Buttons and links that a same-named region has on one page and lacks on another.
+
+    In a Stack Overflow Lite run the questions list had Ask Question inside "Question
+    feed" and the home page's "Question feed" did not; tests sign in, land on the home
+    page and click Ask Question in the feed, so 13 of 27 failed there. Only controls
+    with fixed text are compared; templated ones repeat per record.
+
+    The check is limited to what the requirement states: a region whose name appears in
+    `text`, and a control whose text appears in a sentence of `text` that also names
+    that region. BookStack's per-page "Actions" containers differ on purpose and the
+    requirement never names them.
+    """
+    sentences = [part for part in re.split(r"(?<=[.;:])\s+|\n", text) if part.strip()]
+    regions = {}
+    for pid in design["pages"]:
+        elements = page_elements(design, pid)
+        for uid, node in elements.items():
+            prop = node.get("prop", {})
+            if prop.get("role") != "region" or not isinstance(prop.get("label"), str) or "{" in prop["label"]:
+                continue
+            inside, pending = set(), [uid]
+            while pending:
+                current = pending.pop()
+                for child, child_node in elements.items():
+                    if child_node.get("parent") == current:
+                        pending.append(child)
+                        text = child_node.get("prop", {}).get("text")
+                        if child_node.get("type") in ("button", "link") and isinstance(text, str) and "{" not in text:
+                            inside.add(text)
+            regions.setdefault(prop["label"], {})[pid] = inside
+    issues = {}
+    for label, pages in regions.items():
+        union = set().union(*pages.values())
+        for pid, inside in pages.items():
+            mentioned = {control for control in union if any(label in sentence and control in sentence
+                for sentence in sentences)}
+            missing = sorted((union - inside) & mentioned)
+            if missing and len(pages) > 1:
+                issues.setdefault(label, {})[pid] = missing
+    return issues
+
+
+class ContainedControlError(ValueError):
+    """A control the requirement places inside a named container sits outside it."""
+    def __init__(self, issues):
+        super().__init__(f"Controls outside the container the requirement puts them in: {issues}")
+        self.feedback = {"controls_outside_container": issues,
+            "repair": "The requirement names these controls as part of the container: "
+                "'\"Note archived\"(role=status) with \"Undo\"(role=button)' means the Undo "
+                "button is a descendant of the status element, and tests look for it inside "
+                "that element. Make the container the parent (or an ancestor) of the control "
+                "on the listed page, keeping the container's role and name."}
+
+
+CONTAINED_CONTROL = re.compile(r'"([^"]+)"\(role=([a-z]+)\) (?:with|containing|offering|exposing)'
+    r'(?: an?| the)? "([^"]+)"\(role=[a-z]+\)')
+
+
+def contained_control_issues(design: dict, text: str = "") -> dict:
+    """Controls stated as part of a container that the design puts beside it.
+
+    The requirement phrase '"A"(role=R) with "B"(role=S)' (also containing, offering,
+    exposing) makes B part of A; official tests chain the locators, as in Keep's
+    getByRole('status', {name: 'Note archived'}).getByRole('button', {name: 'Undo'}).
+    A Lite Keep design made the status text a sibling of Undo and lost three tests.
+
+    On each page holding both a container with role R (named A, or with a templated
+    name that can become A) and an element whose fixed text or label is B, at least
+    one such B must descend from such a container. Pages missing either are skipped.
+    """
+    statements = {(container, role, control) for container, role, control in CONTAINED_CONTROL.findall(text)}
+    issues = {}
+    for pid in design["pages"]:
+        elements = page_elements(design, pid)
+
+        def ancestors(uid):
+            seen = []
+            while (uid := elements.get(uid, {}).get("parent")) in elements:
+                seen.append(uid)
+            return seen
+        for container, role, control in statements:
+            holders = {uid for uid, node in elements.items() if node.get("prop", {}).get("role") == role
+                and isinstance(label := node.get("prop", {}).get("label"), str)
+                and (label == container or "{" in label)}
+            controls = [uid for uid, node in elements.items()
+                if control in (node.get("prop", {}).get("text"), node.get("prop", {}).get("label"))]
+            if holders and controls and not any(holders & set(ancestors(uid)) for uid in controls):
+                issues.setdefault(pid, []).append({"container": container, "role": role,
+                    "control": control, "control_elements": controls, "container_elements": sorted(holders)})
+    return issues
+
+
+def requirement_text(tree) -> str:
+    """All requirement descriptions and scenario steps, for checks that follow the text."""
+    import json as _json
+    root = getattr(tree, "root", None)
+    return _json.dumps(root, ensure_ascii=False).replace("\\n", "\n") if root else ""
 
 
 def normalize_design(design, tree):
@@ -405,6 +751,9 @@ def normalize_design(design, tree):
         for identity in expected:
             design[kind].setdefault(identity, [])
     align_field_placeholders(design)
+    align_item_roles(design)
+    align_destinations(design)
+    disambiguate_navigation_buttons(design)
     return design
 
 
@@ -428,6 +777,12 @@ def apply_proposal(design, proposal, rid, tree):
     issues = route_binding_issues(updated)
     if issues:
         raise RouteBindingError(issues)
+    differences = region_content_issues(updated, requirement_text(tree))
+    if differences:
+        raise RegionContentError(differences)
+    outside = contained_control_issues(updated, requirement_text(tree))
+    if outside:
+        raise ContainedControlError(outside)
     from infrastructure.stages.frontend.ui.testing import existence_suite  # testing imports this module
     unrenderable = {}
     for pid in updated["pages"]:

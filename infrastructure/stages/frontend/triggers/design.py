@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from infrastructure.stages.frontend.ui.design import page_context, page_elements
+from infrastructure.stages.frontend.ui.design import page_context, page_elements, visible
 from infrastructure.stages.database.obligations.rules import union
 
 
@@ -81,3 +81,80 @@ def unloaded_renderings(ui, triggers):
         if missing:
             findings[pid] = sorted(missing)
     return findings
+
+
+CONTROL_TYPES = {"button", "link", "input", "checkbox", "select", "form"}
+
+
+def unreachable_controls(ui, triggers):
+    """Controls a direct visit can never show, because only another page writes their state.
+
+    A test opens a page with page.goto and expects its controls. A control hidden by a
+    rule on variable V, where V's initial value hides it, appears only once V changes.
+    If neither the page's entry trigger nor any trigger on the page writes V, nothing
+    on a fresh load ever changes it: a Stack Overflow Lite run showed Log in and Sign up
+    only when session.state equals "anonymous", started it at "unknown", and wrote it
+    only from the login page, so all 27 official tests stopped at the header.
+
+    Only controls are reported. A message hidden until something happens is normal;
+    a control that never appears on a page's own URL is not.
+    """
+    defaults = {name: binding.get("initial") for name, binding in ui["bindings"].items()}
+    findings = {}
+    for pid in ui["pages"]:
+        elements = page_elements(ui, pid)
+        local = {name for trigger in triggers.values() if trigger["source"] in elements
+            for name in trigger.get("write", [])}
+        missing = {}
+        for uid, node in elements.items():
+            rule = node.get("prop", {}).get("visible")
+            if node.get("type") not in CONTROL_TYPES or not isinstance(rule, dict):
+                continue
+            name = rule.get("var")
+            if name in local or name not in defaults or visible(ui, uid, defaults):
+                continue
+            if any(name in trigger.get("write", []) for trigger in triggers.values()):
+                missing.setdefault(name, []).append(uid)
+        if missing:
+            findings[pid] = missing
+    return findings
+
+
+def missing_navigations(ui, triggers):
+    """Designed navigation controls that no trigger implements.
+
+    The UI design records where a control leads in prop.destination (a page root). The
+    trigger design is free text written per requirement, and a control used by every
+    requirement but owned by none is easily left out: a Stack Overflow Lite run had a
+    Log in button with destination=login page and no click trigger, so the header's
+    Log in did nothing and every official test that signs in stopped there.
+
+    Returns {trigger id: record} for controls with a destination root and no click or
+    submit trigger. A link with an href is left alone: the browser follows it.
+    """
+    roots = {page["root"]: pid for pid, page in ui["pages"].items()}
+    handled = {trigger["source"] for trigger in triggers.values() if trigger["event"] in ("click", "submit")}
+
+    def in_form(uid):
+        current, seen = ui["elements"].get(uid, {}).get("parent"), set()
+        while current in ui["elements"] and current not in seen:
+            seen.add(current)
+            if ui["elements"][current].get("type") == "form":
+                return True
+            current = ui["elements"][current].get("parent")
+        return False
+
+    created = {}
+    for uid, node in ui["elements"].items():
+        prop = node.get("prop", {})
+        target = prop.get("destination")
+        # A control inside a form submits it; its destination is where a successful
+        # submission leads, which the form's own trigger decides after the API call.
+        if target not in roots or uid in handled or node.get("type") not in ("button", "link") or in_form(uid):
+            continue
+        if node.get("type") == "link" and prop.get("href"):
+            continue
+        created["TR-nav-" + uid] = {"source": uid, "event": "click", "guard": None, "read": [], "write": [],
+            "action": [{"kind": "ui", "ui": target, "description": f"Navigate to page {roots[target]}."}],
+            "compiler_owned": {"navigate": roots[target]}}
+    return created

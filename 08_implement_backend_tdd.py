@@ -5,6 +5,8 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from infrastructure.shared.agent.context import SourceFiles
+from infrastructure.shared.agent.files import source_paths
+from infrastructure.stages.backend.seed import SEED_TEST_PATH, run_seed
 from infrastructure.shared.project.entrypoints import selected_path
 from infrastructure.shared.agent.loop import run_file_agent
 from infrastructure.shared.agent.recovery import implementation_task, final_checks, complete_report
@@ -231,6 +233,15 @@ def implement_backend_tdd(arc_dir: Path, pause: bool = False, max_turns: int = 1
             save_json(arc_dir / "backend_tdd.json", report)
             console.show(f"{requirement_label} | " + report["requirements"][rid]["status"], "Proceed to the next requirement; failed APIs remain recorded.")
         all_files = [targets[aid] for aid in accepted]
+        # Seed after every API exists: the seed module stores records in the form the
+        # finished handlers read, and its test signs in and reads through them.
+        console.show("Seed data | Declared prerequisites", "Write the production seed module for the records scenarios expect to exist.")
+        seed_references = [*source_paths(output, "backend/src/db/tables"), *source_paths(output, "backend/src/api"),
+            "backend/tests/support/context.ts", TEST_BINDINGS_PATH]
+        report["seed"] = run_seed(output, tree.root, checks, model, console, references=seed_references)
+        if report["seed"]["status"] == "GREEN":
+            all_files.append(SEED_TEST_PATH)
+        save_json(arc_dir / "backend_tdd.json", report)
         console.show("Final regression | All requirements complete", "Compile the full backend and run all canonical API suites.")
         verification = final_checks(console,
             typecheck=(checks.typecheck, None),

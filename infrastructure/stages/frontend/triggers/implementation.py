@@ -5,6 +5,7 @@ the trigger implementation. Complete that requirement before advancing; include
 accepted functional smoke scenarios in regression checks."""
 
 import json
+import re
 
 from infrastructure.shared.agent.context import SourceFiles
 from infrastructure.shared.agent.loop import run_file_agent
@@ -12,7 +13,7 @@ from infrastructure.shared.agent.recovery import implementation_task, final_chec
 from infrastructure.shared.project.entrypoints import selected_path
 from infrastructure.stages.frontend.triggers.e2e_runtime import FIXTURE, prepare_e2e
 from infrastructure.stages.frontend.triggers.testing import E2EChecks, require_behavioral_red, test_path, unsatisfiable_assertions
-from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths
+from infrastructure.stages.frontend.triggers.runtime import sync_triggers, prepare_trigger_paths, write_compiler_triggers
 from infrastructure.stages.frontend.ui.runtime import prepare_frontend
 from infrastructure.stages.frontend.ui.testing import FrontendChecks, existence_suite, require_green, test_path as ui_test_path
 from infrastructure.stages.frontend.ui.implementation import implement_page
@@ -24,6 +25,23 @@ from infrastructure.stages.frontend.triggers.scope import TriggerCheckFailure, m
 from infrastructure.shared.project.dependencies import install_dependencies
 from infrastructure.utils.files import save_json, save_text
 from infrastructure.stages.frontend.ui.design import page_context, page_elements
+
+
+FOCUS_CALL = re.compile(r"\.focus\s*\(")
+
+
+def focus_moves(output, paths):
+    """Trigger sources that move keyboard focus.
+
+    A trigger runs after the click that fires it, and a deferred focus() (in
+    requestAnimationFrame or a timer) runs later still. By then a user, or a test, may
+    already be typing in the next field; the focus jumps back and the following text
+    lands in the wrong one. In a Keep Lite run, opening the editor focused Title one
+    frame late and a note was saved as "Groceries ...Milk and bread" with empty content
+    in 2 of 8 repeats. Focus belongs to the person typing, so triggers never set it.
+    """
+    return sorted(path for path in paths if path.startswith("frontend/src/")
+        and (output / path).is_file() and FOCUS_CALL.search((output / path).read_text()))
 
 
 def navigation_triggers(ui, design, pages):
@@ -189,6 +207,11 @@ handler, because a test reaches the page through getByRole("link", { name }). Co
 a navigation entry to a button breaks every test that navigates through it, and it is
 the more damaging mistake of the two.
 
+Do not move keyboard focus from a trigger: no element.focus(), immediate or deferred.
+The user, or a test, may already be typing in the next field when it runs, and the
+caret jumps back so the following text lands in the wrong input. The compiler rejects
+trigger files that call focus().
+
 A page-entry trigger that loads persisted values must not overwrite what the user has
 already typed. The request is asynchronous, so a slow response can arrive after the
 first keystroke and restore the values the page was opened with; the visible fields
@@ -296,6 +319,9 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
     checks = E2EChecks(output, max_tests)
     checks.install_browser()
     accepted, implemented = [], set()
+    # Navigation the design already determines is written by the compiler and active
+    # from the start, so no requirement has to rediscover a header link.
+    implemented |= write_compiler_triggers(output, design)
     selection = SourceFiles(output, ui, design=design)
     backend_selection = SourceFiles(output, root="backend/src", tests_root="backend/tests")
     report["status"] = "IMPLEMENTING"
@@ -446,6 +472,14 @@ def run_trigger_tdd(arc_dir, tree, schema, backend, ui, design, images, contexts
                     raise ValueError(
                         "Create these trigger files; one or two complete files per response is enough, "
                         "and the remaining names stay listed until they exist: " + ", ".join(absent))
+                moved = focus_moves(output, {path for tid in sorted(targets)
+                    if (path := selected_path(output, "trigger", tid))})
+                if moved:
+                    raise ValueError(
+                        "Remove the focus() calls from " + ", ".join(moved) + ". A trigger runs after "
+                        "the click, and a focus moved then (or one frame later) pulls the caret out of the "
+                        "field the user is already typing in, so the next text lands in the wrong input. "
+                        "Leave focus to the user; set state only.")
                 result = implementation_checks()
                 try:
                     for kind in ("typecheck", "backend_typecheck"):

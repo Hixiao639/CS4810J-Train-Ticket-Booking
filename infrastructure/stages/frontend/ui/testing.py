@@ -9,7 +9,7 @@ import socket
 import subprocess
 import tempfile
 
-from infrastructure.stages.frontend.ui.design import page_elements, visible
+from infrastructure.stages.frontend.ui.design import STATE_PROPS, page_elements, visible
 from infrastructure.utils.processes import capture_process, npm_command
 
 KEY_TYPES = {"page", "form", "input", "checkbox", "select", "button", "heading", "link", "list", "image", "alert", "table", "text"}
@@ -55,6 +55,23 @@ def fixture_text(text, values):
     return re.sub(r"\{([^{}]+)\}", lambda match: str(values.get(match.group(1), match.group(0))), text)
 
 
+def state_assertions(locator: str, prop: dict, values: dict) -> list[str]:
+    """Assert designed ARIA states; a test reads aria-pressed=false as much as true.
+
+    A state is a boolean or {var: NAME} naming the element's data. aria-current has no
+    required false form, so only its true value is asserted.
+    """
+    lines = []
+    for key, attribute in STATE_PROPS.items():
+        state = prop.get(key)
+        if isinstance(state, dict):
+            state = values.get(state.get("var"))
+        if not isinstance(state, bool) or (key == "current" and not state):
+            continue
+        lines.append(f'  await expect({locator}).toHaveAttribute({json.dumps(attribute)}, {json.dumps(str(state).lower())});')
+    return lines
+
+
 def existence_suite(design: dict, pid: str) -> str:
     """Render deterministic presence tests for key visible UI elements across the page's designed display fixtures."""
     page = design["pages"][pid]
@@ -76,7 +93,8 @@ def existence_suite(design: dict, pid: str) -> str:
         ])
         for uid, node in elements.items():
             kind = node.get("type", "page" if uid == page["root"] else "container")
-            if kind not in KEY_TYPES:
+            role = node.get("prop", {}).get("role")
+            if kind not in KEY_TYPES and not isinstance(role, str):
                 continue
             base_locator = f"page.getByTestId({json.dumps(uid)})"
             shown = visible(design, uid, values)
@@ -134,6 +152,14 @@ def existence_suite(design: dict, pid: str) -> str:
                     lines.append(f'  await expect({locator}).toHaveRole({json.dumps(kind)});')
                 if kind == "alert":
                     lines.append(f'  await expect({locator}).toHaveAttribute("role", "alert");')
+                # A designed role other than the element type's own is what the acceptance
+                # test locates by role and name. Checking the test id alone passes a status
+                # rendered as an unnamed div, which getByRole("status", { name }) never finds.
+                if isinstance(role, str) and role:
+                    lines.append(f'  await expect({locator}).toHaveRole({json.dumps(role)});')
+                    if isinstance(prop.get("label"), str) and prop["label"]:
+                        lines.append(f'  await expect({locator}).toHaveAccessibleName({json.dumps(prop["label"])});')
+                lines.extend(state_assertions(locator, node.get("prop", {}), display_values))
                 if kind in {"text", "heading", "alert"}:
                     for var in node["data"]:
                         value = values[var]

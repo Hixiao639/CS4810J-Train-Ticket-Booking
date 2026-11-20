@@ -29,9 +29,16 @@ references through real elements, not a screenshot background in place of contro
 Put data-testid=ELEMENT_ID on each actual designed element, including the page root.
 Use associated labels, specified input types/options, and role="alert" for alert elements.
 Honour the designed landmark roles: a container with prop.role="navigation" renders as the
-page's single navigation landmark, and a container with prop.role="region" carries
-aria-label=prop.label so its accessible name is the designed label. A container without
-prop.role is an ordinary div. Do not promote a breadcrumb, a toolbar or a card to a
+page's single navigation landmark (with aria-label=prop.label when it has one), a
+container with prop.role="banner" renders as <header>, "main" as <main> and
+"contentinfo" as <footer>, each a direct landmark not nested in another one, and any element with another prop.role (region, dialog,
+status, group, timer, ...) renders role=prop.role with aria-label=prop.label, resolving a
+{field} template from its data. Those roles take their accessible name only from
+aria-label, never from their text, so the label is required even when the visible text
+says the same words. Designed states render as attributes in both values:
+prop.pressed -> aria-pressed, prop.expanded -> aria-expanded, prop.current ->
+aria-current, prop.selected -> aria-selected, prop.checked -> aria-checked; a
+{var: NAME} state reads data[NAME]. A container without prop.role is an ordinary div. Do not promote a breadcrumb, a toolbar or a card to a
 navigation landmark because it happens to hold links: a page with two navigation
 landmarks makes every locator that filters the navigation match two elements.
 Respect prop.visible booleans, equals and not_equals variable rules, and original visible text.
@@ -52,6 +59,12 @@ content box, so the element is present in the DOM yet has zero height and fails 
 visibility assertion. Give every list region a reserved minimum height so it stays
 visible when nothing is listed.
 
+Build an href from a record value with encodeURIComponent: `/questions/${encodeURIComponent(title)}`.
+A raw title containing "?" or "#" otherwise ends the path early.
+A form's primary action (Post, Save, Sign up, Log in) is a <button type="submit"> inside
+that <form>: the form's submit trigger fires only when the form submits, and a
+type="button" control inside it does nothing when clicked. Secondary actions such as
+Cancel are type="button".
 Use defaultValue/defaultChecked for native editable controls. The host captures native
 input/change events for user_write bindings: checkbox values become booleans and other
 values remain strings. Do not add duplicate input handlers. This presentation task has

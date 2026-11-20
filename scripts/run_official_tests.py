@@ -19,6 +19,7 @@ Usage:
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -96,7 +97,9 @@ def install(output, payload):
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(parents=True)
     for entry in payload["files"]:
-        (directory / entry["path"]).write_text(entry["content"])
+        target = directory / entry["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(entry["content"])
     (output / "frontend" / CONFIG).write_text(CONFIG_SOURCE)
     runner = output / RUNNER
     runner.parent.mkdir(parents=True, exist_ok=True)
@@ -118,6 +121,23 @@ def summarize(report):
     return rows
 
 
+def lite_titles(task):
+    """Titles (without the REQ number) of the Lite suite that pairs with a full-competition task."""
+    if not task.startswith("arc-bench-web--"):
+        return None
+    path = Path(__file__).resolve().parent.parent / f"input/official/{task.replace('arc-bench-web--', 'arc-bench-lite--')}.tests.json"
+    if not path.is_file():
+        return None
+    titles = set()
+    for entry in json.loads(path.read_text())["files"]:
+        titles.update(re.findall(r"test\(\s*['\"`]([^'\"`]+)['\"`]", entry["content"]))
+    return {strip_req(title) for title in titles}
+
+
+def strip_req(title):
+    return re.sub(r"REQ-[\d.]+:?\s*", "", title).strip().lower()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path, help="Generated application directory (the one holding package.json)")
@@ -125,6 +145,8 @@ def main():
     parser.add_argument("--catalog", default="competition")
     parser.add_argument("--suite", type=Path, help="Saved suite JSON; downloads when omitted")
     parser.add_argument("--refresh", action="store_true", help="Re-download even when a saved suite exists")
+    parser.add_argument("--shared", action="store_true", help="Full-competition task: run only tests whose title also appears in the Lite suite")
+    parser.add_argument("--grep", help="Playwright --grep pattern")
     args = parser.parse_args()
 
     output = args.output.resolve()
@@ -134,14 +156,27 @@ def main():
     payload = fetch(args.task, args.catalog, saved) if args.refresh or not saved.is_file() else json.loads(saved.read_text())
     install(output, payload)
 
-    result = subprocess.run(["node", RUNNER], cwd=output)
+    lite = lite_titles(args.task)
+    extra = []
+    if args.shared and lite:
+        titles = [re.escape(title) for title in sorted(lite)]
+        extra += ["--grep", "(?i)(" + "|".join(titles) + ")$"]
+    elif args.grep:
+        extra += ["--grep", args.grep]
+    result = subprocess.run(["node", RUNNER, *extra], cwd=output)
     report_path = output / "test-results/official/report.json"
     if not report_path.is_file():
         sys.exit(result.returncode or 1)
     rows = summarize(json.loads(report_path.read_text()))
+    rows = [row for row in rows if row[2] != "skipped"]
     passed = sum(1 for row in rows if row[2] == "passed")
     for path, title, status in rows:
-        print(f"{'PASS' if status == 'passed' else 'FAIL'}  {path}  {title}")
+        mark = "" if lite is None else ("L " if strip_req(title) in lite else "F ")
+        print(f"{'PASS' if status == 'passed' else 'FAIL'}  {mark}{path}  {title}")
+    if lite is not None:
+        shared = [row for row in rows if strip_req(row[1]) in lite]
+        print(f"shared with Lite (L): {sum(row[2] == 'passed' for row in shared)}/{len(shared)}; full-only (F): "
+              f"{sum(row[2] == 'passed' for row in rows if row not in shared)}/{len(rows) - len(shared)}")
     print(f"\n{passed}/{len(rows)} official acceptance tests passed")
     sys.exit(0 if passed == len(rows) else 1)
 

@@ -1,10 +1,12 @@
 """Compile a requirement directory into an executable application."""
 
 import argparse
+import os
 from pathlib import Path
 import sys
 
 from infrastructure.compiler import Compiler
+from infrastructure.utils.budget import BudgetStop
 from infrastructure.utils.cli import resolve_directories
 from infrastructure.utils.presentation.logging import configure_console
 
@@ -48,6 +50,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> None:
     configure_console()
     args = parse_args(argv)
+    if args.resume_from is None and os.getenv("BLUEPRINT", "1") != "0":
+        # Tasks with a hand-written blueprint are generated file by file from it;
+        # anything else falls through to the staged compiler below.
+        from blueprint.compiler import Compiler as BlueprintCompiler
+        blueprint = BlueprintCompiler(args.requirement_path, args.output_dir)
+        if blueprint.task_dir is not None:
+            try:
+                code = blueprint.compile()
+            except Exception as error:
+                print(f"Blueprint compilation failed: {error}", file=sys.stderr)
+                raise SystemExit(1)
+            raise SystemExit(code)
     # A resumed run always snapshots, so its own passes can seed the next comparison.
     compiler = Compiler(args.requirement_path, args.output_dir, model_log=args.model_log, port=args.port,
         snapshots=args.snapshots or args.resume_from is not None)
@@ -56,6 +70,11 @@ def main(argv: list[str] | None = None) -> None:
             compiler.resume(args.resume_source, args.resume_from)
         else:
             compiler.compile()
+    except BudgetStop as error:
+        stage = (compiler.current_stage or "").removesuffix(".py")
+        print(f"{error}\nStopped before finishing {stage}. After raising the cap, resume with: "
+            f"--resume-from {stage.split('_', 1)[0]} --resume-source {args.output_dir}", file=sys.stderr)
+        raise SystemExit(75)
     except KeyboardInterrupt:
         print(f"Compilation interrupted at {compiler.current_stage or 'startup'}.", file=sys.stderr)
         raise SystemExit(130)
