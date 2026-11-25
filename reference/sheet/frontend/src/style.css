@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+body { margin: 0; font-family: system-ui, sans-serif; }
+
+/* Rows hidden by a filter shrink to a 0x0 box: not visible, yet their cells keep their roles and state. */
+tr.filtered-row { display: block; width: 0; height: 0; overflow: hidden; }
+tr.filtered-row > th, tr.filtered-row > td { display: block; width: 0; height: 0; padding: 0; border: 0; overflow: hidden; }
+tr.filtered-row > td > * { display: none; }
