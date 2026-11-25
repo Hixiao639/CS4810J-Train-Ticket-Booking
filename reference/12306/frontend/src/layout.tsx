@@ -22,7 +22,7 @@ export function Countdown({ seconds }: { seconds: number }) {
   const [end] = useState(() => Date.now() + seconds * 1000);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(timer); }, []);
-  const left = Math.max(0, Math.round((end - now) / 1000));
+  const left = Math.max(0, Math.floor((end - now) / 1000));
   return <div role="region" aria-label="Payment countdown" className="font-mono text-2xl text-orange-600">{`${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`}</div>;
 }
 

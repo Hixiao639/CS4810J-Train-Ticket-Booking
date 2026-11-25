@@ -53,6 +53,32 @@ export default defineConfig({
   ],
 });
 """
+# Mirrors upstream code-philia/arc-bench playwright.config.cjs (commit 4ea079a), which the
+# platform suites match byte for byte: 10 s per test, Desktop Chrome, UTC unless the
+# fixtures use +08:00. The app runs as deployed: built frontend served by `npm start`.
+PLATFORM_CONFIG_SOURCE = """import { defineConfig, devices } from "@playwright/test";
+import { existsSync, readFileSync } from "node:fs";
+const backendPort = process.env.ARC_E2E_BACKEND_PORT;
+const database = process.env.ARC_E2E_DB_FILE;
+if (!backendPort || !database) throw new Error("Run through run-official-tests.mjs");
+const fixtures = "./tests/official/fixtures/data.ts";
+const timezoneId = existsSync(fixtures) && readFileSync(fixtures, "utf8").includes("+08:00") ? "Asia/Shanghai" : "UTC";
+export default defineConfig({
+  testDir: "./tests/official", testMatch: "**/*.spec.ts", outputDir: "../test-results/official", workers: 1,
+  fullyParallel: false, retries: 0, forbidOnly: true,
+  timeout: 10000, expect: { timeout: 10000 },
+  reporter: [["list"], ["json", { outputFile: "../test-results/official/report.json" }]],
+  use: { baseURL: `http://127.0.0.1:${backendPort}`, timezoneId, actionTimeout: 15000, navigationTimeout: 30000,
+    trace: "retain-on-failure", screenshot: "only-on-failure" },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    { command: "npm start", cwd: "..",
+      url: `http://127.0.0.1:${backendPort}/api/health`, reuseExistingServer: false, timeout: 600000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 3000 },
+      env: { PORT: backendPort, DATABASE_URL: database } },
+  ],
+});
+"""
 RUNNER_SOURCE = """// Every invocation owns a new database, as stage 12 does; no persisted data is reused.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -91,7 +117,7 @@ def fetch(task, catalog, destination):
     return payload
 
 
-def install(output, payload):
+def install(output, payload, platform=False):
     """Write the suite and a dedicated config so the stage's own suite stays untouched."""
     directory = output / "frontend/tests/official"
     shutil.rmtree(directory, ignore_errors=True)
@@ -100,7 +126,7 @@ def install(output, payload):
         target = directory / entry["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(entry["content"])
-    (output / "frontend" / CONFIG).write_text(CONFIG_SOURCE)
+    (output / "frontend" / CONFIG).write_text(PLATFORM_CONFIG_SOURCE if platform else CONFIG_SOURCE)
     runner = output / RUNNER
     runner.parent.mkdir(parents=True, exist_ok=True)
     runner.write_text(RUNNER_SOURCE)
@@ -112,8 +138,9 @@ def summarize(report):
     rows = []
     def visit(suite):
         for spec in suite.get("specs", []):
-            status = spec["tests"][0]["results"][-1]["status"] if spec.get("tests") else "skipped"
-            rows.append((spec.get("file", suite.get("file", "")), spec.get("title", ""), status))
+            result = spec["tests"][0]["results"][-1] if spec.get("tests") and spec["tests"][0].get("results") else {}
+            status = result.get("status", "skipped")
+            rows.append((spec.get("file", suite.get("file", "")), spec.get("title", ""), status, result.get("duration", 0)))
         for child in suite.get("suites", []):
             visit(child)
     for suite in report.get("suites", []):
@@ -147,6 +174,9 @@ def main():
     parser.add_argument("--refresh", action="store_true", help="Re-download even when a saved suite exists")
     parser.add_argument("--shared", action="store_true", help="Full-competition task: run only tests whose title also appears in the Lite suite")
     parser.add_argument("--grep", help="Playwright --grep pattern")
+    parser.add_argument("--dev", action="store_true",
+        help="Old local mode: vite dev server, 30 s per test. Default mirrors the platform (built app, 10 s per test)")
+    parser.add_argument("--no-build", action="store_true", help="Platform mode: reuse the existing build")
     args = parser.parse_args()
 
     output = args.output.resolve()
@@ -154,7 +184,11 @@ def main():
         sys.exit(f"{output} is not a generated application: package.json is missing")
     saved = args.suite or Path(__file__).resolve().parent.parent / f"input/official/{args.task}.tests.json"
     payload = fetch(args.task, args.catalog, saved) if args.refresh or not saved.is_file() else json.loads(saved.read_text())
-    install(output, payload)
+    install(output, payload, platform=not args.dev)
+    if not args.dev and not args.no_build:
+        build = subprocess.run(["npm", "run", "build"], cwd=output, capture_output=True, text=True)
+        if build.returncode:
+            sys.exit("npm run build failed:\n" + (build.stdout + build.stderr)[-4000:])
 
     lite = lite_titles(args.task)
     extra = []
@@ -170,9 +204,9 @@ def main():
     rows = summarize(json.loads(report_path.read_text()))
     rows = [row for row in rows if row[2] != "skipped"]
     passed = sum(1 for row in rows if row[2] == "passed")
-    for path, title, status in rows:
+    for path, title, status, duration in rows:
         mark = "" if lite is None else ("L " if strip_req(title) in lite else "F ")
-        print(f"{'PASS' if status == 'passed' else 'FAIL'}  {mark}{path}  {title}")
+        print(f"{'PASS' if status == 'passed' else 'FAIL'}  {mark}{path}  {title}  ({duration / 1000:.1f}s)")
     if lite is not None:
         shared = [row for row in rows if strip_req(row[1]) in lite]
         print(f"shared with Lite (L): {sum(row[2] == 'passed' for row in shared)}/{len(shared)}; full-only (F): "

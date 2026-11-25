@@ -10,7 +10,7 @@ function shape(connection: Database.Database, row: Row) {
   const train = shapeTrain(connection.prepare('SELECT * FROM "Train" WHERE "id" = ?').get(row.train_id) as never);
   const deadline = row.status === "Unpaid" && row.deadline ? row.deadline : null;
   return { id: row.id, train, passengers: JSON.parse(row.passengers) as Passenger[], total: row.total, status: row.status, bookedOn: row.booked_on,
-    remaining: deadline ? Math.max(0, Math.floor((deadline - Date.now()) / 1000)) : null };
+    remaining: deadline ? Math.max(0, (deadline - Date.now()) / 1000) : null };
 }
 const own = (connection: Database.Database, id: number, userId: number) => connection.prepare('SELECT * FROM "Orders" WHERE "id" = ? AND "user_id" = ?').get(id, userId) as Row | undefined;
 
