@@ -24,7 +24,7 @@ class OfficialSuiteTest(unittest.TestCase):
         report = {"suites": [{"specs": [{"file": "REQ-1.spec.ts", "title": "a",
             "tests": [{"results": [{"status": "passed"}]}]}], "suites": [{"specs": [{"file": "REQ-2.spec.ts",
             "title": "b", "tests": [{"results": [{"status": "failed"}]}]}], "suites": []}]}]}
-        self.assertEqual(summarize(report), [("REQ-1.spec.ts", "a", "passed"), ("REQ-2.spec.ts", "b", "failed")])
+        self.assertEqual(summarize(report), [("REQ-1.spec.ts", "a", "passed", 0), ("REQ-2.spec.ts", "b", "failed", 0)])
 
 
 if __name__ == "__main__":
