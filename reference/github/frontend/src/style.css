@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+body { margin: 0; font-family: system-ui, sans-serif; }
+
+/* Visible labels that must not become part of accessible text matches (the control carries aria-label). */
+.pseudo-label::before { content: attr(data-label); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
