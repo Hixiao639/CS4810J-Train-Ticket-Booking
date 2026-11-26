@@ -68,16 +68,51 @@ def parse_blueprint(task_dir: Path) -> Blueprint:
 
 
 def match_task(requirement_dir: Path) -> Path | None:
+    """The `match:` line lists `|`-separated phrases. The first phrase is tried against the ROOT
+    name of every blueprint before any later phrase, so a precise name wins over a keyword."""
     document = yaml.safe_load((requirement_dir / "requirements.yaml").read_text(encoding="utf-8"))
     name = str(document.get("name", "")).strip().lower()
+    candidates = []
     for task_dir in sorted(TASKS.iterdir()):
         blueprint = task_dir / "blueprint.md"
         if not blueprint.is_file():
             continue
         found = re.search(r"^match:\s*(.+)$", blueprint.read_text(encoding="utf-8"), flags=re.M)
-        if found and found.group(1).strip().lower() in name:
-            return task_dir
+        if found:
+            candidates.append((task_dir, [p.strip().lower() for p in found.group(1).split("|") if p.strip()]))
+    for rank in range(max((len(p) for _, p in candidates), default=0)):
+        for task_dir, phrases in candidates:
+            if rank < len(phrases) and phrases[rank] in name:
+                return task_dir
     return None
+
+
+def record_inputs(requirement_dir: Path, output: Path) -> None:
+    """Keep a copy of the requirement the platform mounted, and print its outline, so a downloaded
+    run shows exactly which (possibly unpublished) requirement version the agent received."""
+    import hashlib  # noqa: PLC0415
+    target = output / ".arc" / "input"
+    target.mkdir(parents=True, exist_ok=True)
+    source = requirement_dir / "requirements.yaml"
+    raw = source.read_bytes()
+    (target / "requirements.yaml").write_bytes(raw)
+    files = sorted(str(p.relative_to(requirement_dir)) for p in requirement_dir.rglob("*") if p.is_file())
+    (target / "files.txt").write_text("\n".join(files) + "\n", encoding="utf-8")
+    document = yaml.safe_load(raw.decode("utf-8"))
+    outline: list[str] = []
+    scenarios = 0
+
+    def walk(node: dict, depth: int) -> None:
+        nonlocal scenarios
+        scenarios += len(node.get("scenarios") or [])
+        outline.append(f"{'  ' * depth}{node.get('id')} {node.get('name')}")
+        for child in node.get("children") or []:
+            walk(child, depth + 1)
+    walk(document, 0)
+    (target / "outline.txt").write_text("\n".join(outline) + "\n", encoding="utf-8")
+    log(f"input {source} sha256={hashlib.sha256(raw).hexdigest()} bytes={len(raw)} files={len(files)} scenarios={scenarios}")
+    for line in outline:
+        print(f"[requirement] {line}", flush=True)
 
 
 # ---------------------------------------------------------------- model
@@ -213,7 +248,9 @@ class Compiler:
         sys.path.insert(0, str(ROOT.parent / "scripts"))
         import run_official_tests as official  # noqa: PLC0415
         payload = json.loads(suite.read_text(encoding="utf-8"))
-        official.install(self.output, payload)
+        # Judge the app the way the platform does: built and served by `npm start`, 10 s per test.
+        build = run(["npm", "run", "build"], self.output, timeout=1800)
+        official.install(self.output, payload, platform=build.returncode == 0)
         report_path = self.output / "test-results/official/report.json"
         report_path.unlink(missing_ok=True)
         run(["node", official.RUNNER], self.output, timeout=3600)
@@ -249,7 +286,10 @@ class Compiler:
                 if snapshot:
                     snapshots.append(f"--- page snapshot at failure: {directory.name} ---\n{snapshot.group(1)[:4000]}")
         parts = [f"--- test file {name} ---\n{tests.get(name, '')}" for name in files]
-        parts.append(f"--- helpers.ts ---\n{tests.get('helpers.ts', '')}")
+        # Shared helpers live in helpers.ts, support/*.ts or fixtures/*.ts depending on the task.
+        for name, content in tests.items():
+            if not name.endswith(".spec.ts"):
+                parts.append(f"--- {name} ---\n{content[:12000]}")
         parts.append("--- failures ---\n" + "\n\n".join(f"{f['title']}\n{f['error']}" for f in failures))
         return "\n\n".join(parts + snapshots[:6])
 
@@ -306,6 +346,10 @@ class Compiler:
         blueprint = parse_blueprint(self.task_dir)
         self.stage("matched", task=blueprint.task, files=len(blueprint.sections))
         self.output.mkdir(parents=True, exist_ok=True)
+        try:
+            record_inputs(self.requirement_dir, self.output)
+        except Exception as error:  # noqa: BLE001 - recording must never stop compilation
+            log(f"input recording failed: {error}")
         shutil.copytree(TEMPLATE, self.output, dirs_exist_ok=True)
         self.generate(blueprint)
         self.install()

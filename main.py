@@ -62,6 +62,12 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"Blueprint compilation failed: {error}", file=sys.stderr)
                 raise SystemExit(1)
             raise SystemExit(code)
+    if args.resume_from is None:
+        try:
+            from blueprint.compiler import record_inputs
+            record_inputs(args.requirement_path, args.output_dir)
+        except Exception as error:  # noqa: BLE001 - recording must never stop compilation
+            print(f"Input recording failed: {error}", file=sys.stderr)
     # A resumed run always snapshots, so its own passes can seed the next comparison.
     compiler = Compiler(args.requirement_path, args.output_dir, model_log=args.model_log, port=args.port,
         snapshots=args.snapshots or args.resume_from is not None)

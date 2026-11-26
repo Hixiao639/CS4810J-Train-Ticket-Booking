@@ -6,6 +6,7 @@ from blueprint.compiler import TASKS, TEMPLATE_OWNED, OFFICIAL, match_task, pars
 
 REQUIRED = {"backend/src/schema.sql", "backend/src/seed.ts", "backend/src/routes.ts", "frontend/src/App.tsx"}
 BENCH = Path(__file__).resolve().parents[2] / "benchmark" / "web"
+UPSTREAM = Path(__file__).resolve().parents[2] / "benchmark" / "upstream-4ea079a" / "arc-bench"
 PATTERNS = [
     r"(?:region|button|action|field|link|dialog|tab|radio|checkbox|record|text|textVisible|alertText|heading|notice|note|section|entry|output|expectNumeric|numeric|cartRow|wishlist)\(\s*[^,()]+(?:\([^()]*\))?\s*,\s*['\"]([^'\"$`]+)['\"]",
     r"name:\s*['\"]([^'\"$`]+)['\"]",
@@ -39,6 +40,8 @@ def main():
             if not ready: issues.append(f"dependency cycle {sorted(pending)}"); break
             done |= ready; pending -= ready
         req = BENCH / f"arc-bench-web--{task_dir.name}"
+        if not req.is_dir():
+            req = UPSTREAM / task_dir.name / "requirements"
         matched = match_task(req) if req.is_dir() else None
         if matched is None or matched.name != task_dir.name: issues.append(f"requirement matches {matched}")
         text = (task_dir / "blueprint.md").read_text()
