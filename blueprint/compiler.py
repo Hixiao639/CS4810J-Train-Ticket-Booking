@@ -172,7 +172,7 @@ class Model:
         load_dotenv(ROOT.parent / ".env", encoding="utf-8-sig")
         self.name = os.getenv("BLUEPRINT_MODEL") or os.getenv("MODEL") or "deepseek-flash"
         self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url=os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
-                             timeout=900, max_retries=3)
+                             timeout=float(os.getenv("BLUEPRINT_CALL_TIMEOUT", "420")), max_retries=1)
         self.reasoning = os.getenv("BLUEPRINT_REASONING", "low")
         self.lock = threading.Lock()
         self.usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -227,8 +227,17 @@ def extract_files(text: str) -> dict[str, str]:
     """`=== FILE: path ===` blocks with a fenced body. A reply cut off by the output limit has no
     closing fence; such a block is dropped rather than written half-finished."""
     files = {}
-    for match in re.finditer(r"=+ ?FILE: ?`?([^\s`=]+)`? ?=*\s*\n```[\w.+-]*\n(.*?)```", text, flags=re.S):
-        files[match.group(1).strip().removeprefix("./")] = match.group(2).rstrip() + "\n"
+    headers = list(re.finditer(r"^=+ ?FILE: ?`?([^\s`=]+)`? ?=*[ \t]*$", text, flags=re.M))
+    for index, header in enumerate(headers):
+        end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
+        body = text[header.end():end].strip("\n")
+        fenced = re.match(r"```[\w.+-]*\n(.*?)\n?```\s*$", body, flags=re.S)
+        if fenced:
+            body = fenced.group(1)
+        elif body.startswith("```"):
+            continue  # opened a fence but never closed it: the reply was cut off
+        if body.strip():
+            files[header.group(1).strip().removeprefix("./")] = body.rstrip() + "\n"
     return files
 
 
@@ -307,7 +316,7 @@ class Compiler:
                 errors.append(re.sub(r"^", f"{part}/", (result.stdout + result.stderr).strip(), flags=re.M))
         return "\n".join(errors)
 
-    def official_tests(self) -> tuple[int, int, list[dict]]:
+    def official_tests(self, max_failures: int = 0) -> tuple[int, int, list[dict]]:
         task = f"arc-bench-web--{self.task_dir.name}"
         suite = OFFICIAL / f"{task}.tests.json"
         if not suite.is_file():
@@ -320,10 +329,13 @@ class Compiler:
         official.install(self.output, payload, platform=build.returncode == 0)
         report_path = self.output / "test-results/official/report.json"
         report_path.unlink(missing_ok=True)
-        run(["node", official.RUNNER], self.output, timeout=3600)
+        extra = [f"--max-failures={max_failures}"] if max_failures > 0 else []
+        run(["node", official.RUNNER, *extra], self.output, timeout=3600)
         if not report_path.is_file():
             return 0, 0, [{"title": "test runner", "error": "No report produced (application failed to start?)"}]
         report = json.loads(report_path.read_text(encoding="utf-8"))
+        if not report.get("suites"):
+            return 0, 0, [{"title": "application start", "error": self.startup_error()}]
         failures, passed, total = [], 0, 0
 
         def visit(suite_node, file=""):
@@ -341,6 +353,21 @@ class Compiler:
         for node in report.get("suites", []):
             visit(node, node.get("file", ""))
         return passed, total, failures
+
+    def startup_error(self) -> str:
+        """Start the built backend on a scratch database and report why it does not stay up.
+        Stack traces point at dist/*.js; name the source files so the repair sees them."""
+        with tempfile.TemporaryDirectory() as scratch:
+            env = {**os.environ, "PORT": "39517", "DATABASE_URL": str(Path(scratch) / "app.db")}
+            try:
+                result = subprocess.run(["node", "dist/server.js"], cwd=self.output / "backend", env=env, capture_output=True, text=True, timeout=10)
+                output = result.stdout + result.stderr
+            except subprocess.TimeoutExpired as running:
+                output = (running.stdout or b"").decode() if isinstance(running.stdout, bytes) else (running.stdout or "")
+                output += "\n(the server kept running for 10 s; the test runner could not reach /api/health or the frontend)"
+        output = re.sub(r"[\w/.-]*backend/dist/([\w/-]+)\.js", r"backend/src/\1.ts", output)
+        log(f"application start problem:\n{output[-3000:]}")
+        return "The application did not start, so no acceptance test could run.\n" + output[-6000:]
 
     def failure_context(self, failures: list[dict]) -> str:
         tests = {entry["path"]: entry["content"] for entry in json.loads((OFFICIAL / f"arc-bench-web--{self.task_dir.name}.tests.json").read_text())["files"]}
@@ -457,15 +484,24 @@ class Compiler:
             self.stage("type-repair", files=sorted({path for changed in results for path in changed}))
 
         best = (-1, self.snapshot(blueprint))
+        best_failures: list[dict] = []
+        suite_size = 0
         for attempt in range(int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")) + 1):
             # Type errors no longer block testing: vite and tsc still emit, so the app can run and
             # earn tests; a failing build is reported by official_tests as zero passes.
-            passed, total, failures = self.official_tests()
+            # Once a round has more failures than the best round it cannot win, so it stops early
+            # (a broken repair once cost 13 minutes of 10 s timeouts).
+            limit = suite_size - best[0] + 1 if best[0] >= 0 and suite_size else 0
+            passed, total, failures = self.official_tests(max_failures=limit)
+            suite_size = max(suite_size, total)
             self.stage("tests", round=attempt, passed=passed, total=total)
             if passed > best[0]:
                 best = (passed, self.snapshot(blueprint))
+                best_failures = failures
             elif passed < best[0]:
+                # Repair the best version again from its own failures, not the broken round's.
                 self.restore(best[1])
+                failures = best_failures
             if not failures or attempt == int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")):
                 break
             context = self.failure_context(failures[:10])
