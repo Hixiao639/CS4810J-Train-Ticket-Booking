@@ -117,7 +117,7 @@ Shared helpers and types: `Db`, `User`, `Commit {sha, message, author, date, cha
 Depends on: backend/src/lib.ts
 Covers: all
 
-`export function seed(db)`: return when any User exists; insert everything in the Seed data section. Build repository histories with a helper `history(steps)` where each step `{ branch, from?, message, author, age (days ago), files: Record<path, content | null> }` creates the branch from `from` (copying files and commit list) on first use and appends one commit recording before/after per path. Deterministic fake shas are fine. Issue/PR `created_at` decreases with the number so newest-first lists are stable.
+`export function seed(db)`: return when any User exists; insert everything in the Seed data section. Build repository histories with a helper `history(steps)` where each step `{ branch, from?, message, author, age (days ago), files: Record<path, content | null> }` creates the branch from `from` (copying files and commit list) on first use and appends one commit recording before/after per path. Deterministic fake shas are fine. Issues and pull requests of a repository share ONE number sequence (UNIQUE(repo_id, number)): keep a single counter, issues get 1–11 and pull requests continue at 12, 13, …; never restart at 1 for pull requests. Issue/PR `created_at` decreases with the number so newest-first lists are stable.
 
 ## File: backend/src/routes-accounts.ts
 Depends on: backend/src/lib.ts

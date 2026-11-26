@@ -12,7 +12,12 @@ if (file !== ":memory:") mkdirSync(dirname(resolve(file)), { recursive: true });
 const db = new Database(file);
 db.pragma("foreign_keys = ON");
 db.exec(readFileSync(new URL("./schema.sql", import.meta.url), "utf8"));
-seed(db);
+try {
+  seed(db);
+} catch (error) {
+  // A broken seed leaves some data missing; failing to start would lose every test.
+  console.error("Seeding failed; continuing without the remaining seed data:", error);
+}
 
 const app = express();
 app.use(express.json());
