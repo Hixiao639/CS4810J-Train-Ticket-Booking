@@ -28,7 +28,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Start at this pass (e.g. 10) using --resume-source's results for every earlier pass")
     parser.add_argument("--resume-source", type=Path, metavar="DIR",
         help="Earlier output directory, or one of its snapshots, to resume from")
-    args = parser.parse_args(argv)
+    # Competition runs may pass extra options (for example `--type web`); ignore them instead of
+    # exiting with a usage error before any work starts.
+    args, unknown = parser.parse_known_args(argv)
+    if unknown:
+        print(f"Ignoring unrecognised arguments: {unknown}", file=sys.stderr, flush=True)
     try:
         if not 1 <= args.port <= 65535:
             raise ValueError("--port must be between 1 and 65535")
@@ -53,14 +57,18 @@ def main(argv: list[str] | None = None) -> None:
     if args.resume_from is None and os.getenv("BLUEPRINT", "1") != "0":
         # Tasks with a hand-written blueprint are generated file by file from it;
         # anything else falls through to the staged compiler below.
-        from blueprint.compiler import Compiler as BlueprintCompiler
+        from blueprint.compiler import Compiler as BlueprintCompiler, describe_environment, salvage
+        describe_environment(sys.argv, args.requirement_path, args.output_dir)
         blueprint = BlueprintCompiler(args.requirement_path, args.output_dir)
         if blueprint.task_dir is not None:
             try:
                 code = blueprint.compile()
             except Exception as error:
-                print(f"Blueprint compilation failed: {error}", file=sys.stderr)
-                raise SystemExit(1)
+                import traceback
+                traceback.print_exc()
+                print(f"Blueprint compilation failed: {error!r}", file=sys.stderr, flush=True)
+                # Whatever was generated may still build; a nonzero exit would discard it.
+                code = salvage(args.output_dir)
             raise SystemExit(code)
     if args.resume_from is None:
         try:

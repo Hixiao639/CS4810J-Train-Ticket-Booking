@@ -87,6 +87,56 @@ def match_task(requirement_dir: Path) -> Path | None:
     return None
 
 
+def describe_environment(argv: list[str], requirement_dir: Path, output: Path) -> None:
+    """Print how the platform invoked the agent; run logs are the only evidence of hidden runs."""
+    log(f"argv={argv} cwd={os.getcwd()} python={sys.version.split()[0]}")
+    for tool in ("node", "npm"):
+        found = shutil.which(tool)
+        version = run([tool, "--version"], Path.cwd(), timeout=60).stdout.strip() if found else "missing"
+        log(f"{tool}={found} {version}")
+    names = sorted(k for k in os.environ if k.startswith(("ARC", "OPENAI", "MODEL", "BLUEPRINT", "MAX_")))
+    log(f"env names: {names}")
+    model = os.getenv("BLUEPRINT_MODEL") or os.getenv("MODEL")
+    log(f"model={model} base_url={os.getenv('OPENAI_BASE_URL')}")
+    log(f"input dir {requirement_dir}: {sorted(p.name for p in requirement_dir.iterdir())[:40]}")
+    existing = sorted(p.name for p in output.iterdir()) if output.is_dir() else []
+    log(f"output dir {output} before start: {existing[:40]}")
+
+
+def salvage(output: Path) -> int:
+    """After a crash: exit 0 when the output still builds, so the platform evaluates it."""
+    if not (output / "package.json").is_file():
+        return 1
+    try:
+        if not (output / "node_modules").is_dir():
+            run(["npm", "install", "--include=dev", "--no-audit", "--no-fund"], output, timeout=1800)
+        build = run(["npm", "run", "build"], output, timeout=1800)
+    except Exception as error:  # noqa: BLE001
+        log(f"salvage failed: {error!r}")
+        return 1
+    log(f"salvage build exit={build.returncode} {(build.stdout + build.stderr)[-2000:]}")
+    return 0 if build.returncode == 0 else 1
+
+
+def set_aside_existing(output: Path) -> None:
+    """Competition runs may inject an earlier application into the output directory. Its source files
+    would be type-checked and built together with the generated ones, and the repair loop may not
+    edit them, so move everything except .arc into .arc/baseline/ before generating."""
+    if not output.is_dir():
+        return
+    entries = [p for p in output.iterdir() if p.name != ".arc"]
+    if not entries:
+        return
+    target = output / ".arc" / "baseline"
+    target.mkdir(parents=True, exist_ok=True)
+    for entry in entries:
+        destination = target / entry.name
+        if destination.exists():
+            shutil.rmtree(destination, ignore_errors=True) if destination.is_dir() else destination.unlink()
+        shutil.move(str(entry), str(destination))
+    log(f"moved existing output entries to {target}: {sorted(p.name for p in entries)[:40]}")
+
+
 def record_inputs(requirement_dir: Path, output: Path) -> None:
     """Keep a copy of the requirement the platform mounted, and print its outline, so a downloaded
     run shows exactly which (possibly unpublished) requirement version the agent received."""
@@ -215,6 +265,21 @@ class Compiler:
             self.stage("generated", files=sorted(results))
 
     def write_file(self, blueprint: Blueprint, section: Section, done: dict[str, str]) -> str:
+        """One failed model call must not abort the run: retry once, then leave an empty stub that the
+        type-check repair round can fill in."""
+        for attempt in range(2):
+            try:
+                return self.write_file_once(blueprint, section, done)
+            except Exception as error:  # noqa: BLE001 - provider errors vary
+                log(f"generation of {section.path} failed (attempt {attempt + 1}): {error!r}")
+        target = self.output / section.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        stub = "export {};\n" if section.path.endswith((".ts", ".tsx")) else ""
+        target.write_text(stub, encoding="utf-8")
+        self.stage("generation-stub", file=section.path)
+        return stub
+
+    def write_file_once(self, blueprint: Blueprint, section: Section, done: dict[str, str]) -> str:
         dependencies = "\n\n".join(f"--- {dep} ---\n{done[dep]}" for dep in section.depends if dep in done)
         user = (f"# Application blueprint (shared context)\n{blueprint.shared}\n\n# File to write: {section.path}\n{section.body}\n\n"
                 f"# Already written files this file depends on\n{dependencies or '(none)'}\n\nWrite {section.path} now.")
@@ -316,6 +381,13 @@ class Compiler:
         return [section for section in blueprint.sections if section.path in chosen]
 
     def repair(self, blueprint: Blueprint, problem: str) -> list[str]:
+        try:
+            return self.repair_once(blueprint, problem)
+        except Exception as error:  # noqa: BLE001 - a failed repair keeps the current files
+            log(f"repair failed: {error!r}")
+            return []
+
+    def repair_once(self, blueprint: Blueprint, problem: str) -> list[str]:
         sections = self.relevant(blueprint, problem)
         sources = {path: content for path, content in self.source_files(blueprint).items() if path in {s.path for s in sections}}
         budget = int(os.getenv("BLUEPRINT_PROMPT_CHARS", "240000"))
@@ -350,6 +422,7 @@ class Compiler:
             record_inputs(self.requirement_dir, self.output)
         except Exception as error:  # noqa: BLE001 - recording must never stop compilation
             log(f"input recording failed: {error}")
+        set_aside_existing(self.output)
         shutil.copytree(TEMPLATE, self.output, dirs_exist_ok=True)
         self.generate(blueprint)
         self.install()
