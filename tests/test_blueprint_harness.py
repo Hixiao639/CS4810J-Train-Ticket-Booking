@@ -27,9 +27,12 @@ from blueprint.harness import (
     build_generation_prompt,
     build_repair_prompt,
     classify_reasoning_tier,
+    extract_backend_wire_contract,
+    extract_requirement_seed_aliases,
     extract_ts_contract_py,
     extract_ts_contracts_batch,
     lane1_prefix,
+    normalize_failure_signature,
     verify_blueprint_contracts,
     verify_sqlite_and_sql,
 )
@@ -382,12 +385,13 @@ class BlueprintHarnessTest(unittest.TestCase):
                 mock_salvage.assert_not_called()
 
     def test_reasoning_tiers_route_fast_standard_and_deep(self):
-        self.assertEqual(classify_reasoning_tier("backend/src/schema.sql", "tables", phase="generation"), "fast")
+        self.assertEqual(classify_reasoning_tier("backend/src/schema.sql", "tables", phase="generation"), "standard")
+        self.assertEqual(classify_reasoning_tier("frontend/src/api.ts", "short", phase="generation"), "standard")
         self.assertEqual(classify_reasoning_tier("frontend/src/style.css", "css", phase="generation"), "fast")
         self.assertEqual(classify_reasoning_tier("backend/src/routes.ts", "short", phase="generation"), "fast")
         self.assertEqual(classify_reasoning_tier("frontend/src/App.tsx", "x" * 800, phase="generation"), "standard")
         self.assertEqual(classify_reasoning_tier("frontend/src/App.tsx", "x" * 800, phase="generation", compact=True), "fast")
-        self.assertEqual(classify_reasoning_tier("backend/src/routes.ts", "", phase="repair", repeat_count=0), "fast")
+        self.assertEqual(classify_reasoning_tier("backend/src/routes.ts", "", phase="repair", repeat_count=0), "standard")
         self.assertEqual(classify_reasoning_tier("backend/src/routes.ts", "", phase="repair", repeat_count=1), "deep")
 
         with patch("blueprint.compiler.load_dotenv"), patch("blueprint.compiler.OpenAI"), patch.dict(
@@ -411,6 +415,103 @@ class BlueprintHarnessTest(unittest.TestCase):
                 {"thinking": {"type": "enabled"}},
             )
             self.assertEqual(model.client.chat.completions.create.call_args.kwargs["reasoning_effort"], "medium")
+
+    def test_anti_double_layout_and_api_wire_alignment_gates(self):
+        bp = Blueprint(
+            "demo",
+            "",
+            [
+                Section("backend/src/routes.ts", [], "`export function registerRoutes(app, db)`"),
+                Section("frontend/src/api.ts", [], "api"),
+                Section("frontend/src/components.tsx", [], "export function Layout()"),
+                Section("frontend/src/pages/Public.tsx", [], "export function HomePage()"),
+                Section("frontend/src/App.tsx", [], "export function App()"),
+            ],
+        )
+        sources = {
+            "backend/src/routes.ts": (
+                'export function registerRoutes(app: any, db: any) {\n'
+                '  app.post("/api/session", (req: any, res: any) => {\n'
+                '    const { account, password } = req.body;\n'
+                '    res.json({ user: { account } });\n'
+                "  });\n"
+                '  app.get("/api/orders/:id", (_req: any, res: any) => res.json({ order: {} }));\n'
+                "}\n"
+            ),
+            "frontend/src/api.ts": (
+                'import { get, post } from "./http";\n'
+                'export const login = (a: string, p: string) => post("/api/session", { account: a, password: p });\n'
+                'export const loadOrder = (id: number) => get(`/api/orders/${id}?full=1`);\n'
+                'export const brokenCall = () => post("/api/auth/signin", {});\n'
+            ),
+            "frontend/src/components.tsx": "export function Layout({ children }: any) { return <header>{children}</header>; }\n",
+            "frontend/src/pages/Public.tsx": "import { Layout } from '../components';\nexport function HomePage() { return <Layout><p>Hi</p></Layout>; }\n",
+            "frontend/src/App.tsx": "import { Layout } from './components';\nexport function App() { return <Layout><div /></Layout>; }\n",
+        }
+        wire = extract_backend_wire_contract(sources)
+        self.assertIn("POST /api/session", wire)
+        self.assertIn("account, password", wire)
+        self.assertIn("{ user:", wire)
+
+        diags = verify_blueprint_contracts(bp, sources)
+        self.assertIn("frontend/src/pages/Public.tsx", diags)
+        self.assertNotIn("frontend/src/components.tsx", diags)
+        self.assertTrue(any("renders <Layout>" in m for m in diags["frontend/src/pages/Public.tsx"]))
+        self.assertIn("frontend/src/api.ts", diags)
+        self.assertTrue(any("/api/auth/signin" in m for m in diags["frontend/src/api.ts"]))
+        self.assertFalse(any("/api/orders" in m for m in diags["frontend/src/api.ts"]))
+
+    def test_signature_normalization_and_requirement_seed_aliases(self):
+        sig1 = normalize_failure_signature("at file:///tmp/abc/dist/seed.js?t=1796190001:42:10 | SqliteError: UNIQUE constraint failed: User.email")
+        sig2 = normalize_failure_signature("at file:///tmp/xyz/dist/seed.js?t=1796199999:55:3 | SqliteError: UNIQUE constraint failed: User.email")
+        self.assertEqual(sig1, sig2)
+
+        yaml_text = (
+            "Accounts: prestashop_checkout_user+fb1a31620f@example.com and "
+            "personal_center_user__e029177424 plus prestashop_checkout_user+fb1a31620f@example.com."
+        )
+        aliases = extract_requirement_seed_aliases(yaml_text)
+        self.assertEqual(
+            aliases,
+            [
+                {
+                    "kind": "email",
+                    "base": "prestashop_checkout_user@example.com",
+                    "alias": "prestashop_checkout_user+fb1a31620f@example.com",
+                    "suffix": "fb1a31620f",
+                },
+                {
+                    "kind": "username",
+                    "base": "personal_center_user",
+                    "alias": "personal_center_user__e029177424",
+                    "suffix": "e029177424",
+                },
+            ],
+        )
+
+        cached_nm = _find_cached_node_modules()
+        if cached_nm is not None and shutil.which("node"):
+            with tempfile.TemporaryDirectory() as directory:
+                ws = Path(directory)
+                os.symlink(cached_nm, ws / "node_modules")
+                contracts = extract_ts_contracts_batch(
+                    ws,
+                    {
+                        "backend/src/routes-q.ts": (
+                            'import type Database from "better-sqlite3";\n'
+                            "type DB = Database.Database;\n"
+                            "export function registerQ(db: DB) { return 1; }\n"
+                        ),
+                        "frontend/src/store.tsx": (
+                            "interface StoreShape { user: string | null; ready: boolean; }\n"
+                            "const Ctx = createContext<StoreShape>(null as any);\n"
+                            "export function useStore() { return useContext(Ctx); }\n"
+                        ),
+                    },
+                )
+                self.assertIn("type DB = Database.Database;", contracts["backend/src/routes-q.ts"])
+                self.assertIn("interface StoreShape", contracts["frontend/src/store.tsx"])
+                self.assertIn("returns: useContext(Ctx)", contracts["frontend/src/store.tsx"])
 
 
 if __name__ == "__main__":

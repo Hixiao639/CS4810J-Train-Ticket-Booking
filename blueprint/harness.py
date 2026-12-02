@@ -182,13 +182,44 @@ function hasModifier(node, kind) {
   return Boolean(node.modifiers && node.modifiers.some((m) => m.kind === kind));
 }
 
+function summarizeReturns(bodyNode, sf) {
+  if (!bodyNode) return '';
+  if (!ts.isBlock(bodyNode)) {
+    const expr = bodyNode.getText(sf).replace(/\s+/g, ' ').trim();
+    return expr.length <= 200 ? expr : expr.slice(0, 197) + '...';
+  }
+  const returns = [];
+  function walk(n) {
+    if (n !== bodyNode && (ts.isFunctionLike(n) || ts.isClassLike(n))) return;
+    if (ts.isReturnStatement(n) && n.expression) {
+      const txt = n.expression.getText(sf).replace(/\s+/g, ' ').trim();
+      if (txt && txt !== 'null' && txt !== 'undefined' && !returns.includes(txt)) {
+        returns.push(txt.length <= 160 ? txt : txt.slice(0, 157) + '...');
+      }
+    }
+    ts.forEachChild(n, walk);
+  }
+  walk(bodyNode);
+  if (!returns.length) return '';
+  const joined = returns.slice(0, 2).join(' | ');
+  return joined.length <= 220 ? joined : joined.slice(0, 217) + '...';
+}
+
 for (const [filePath, content] of Object.entries(input)) {
   const kind = filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const sf = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, kind);
   const exportedLocal = new Set();
+  const localTypes = new Map();
+  const importDecls = [];
+  const contextTypes = new Set();
+
+  const rawContextMatches = content.matchAll(/\bcreateContext\s*<\s*([A-Za-z_$][\w$]*)/g);
+  for (const m of rawContextMatches) contextTypes.add(m[1]);
 
   for (const stmt of sf.statements) {
-    if (ts.isExportDeclaration(stmt) && !stmt.moduleSpecifier && stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+    if (ts.isImportDeclaration(stmt)) {
+      importDecls.push(content.slice(stmt.getStart(sf), stmt.getEnd()).trim());
+    } else if (ts.isExportDeclaration(stmt) && !stmt.moduleSpecifier && stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
       for (const el of stmt.exportClause.elements) {
         exportedLocal.add((el.propertyName || el.name).getText(sf));
       }
@@ -205,14 +236,19 @@ for (const [filePath, content] of Object.entries(input)) {
 
     if (ts.isInterfaceDeclaration(stmt) || ts.isTypeAliasDeclaration(stmt) || ts.isEnumDeclaration(stmt)) {
       const name = stmt.name ? stmt.name.getText(sf) : '';
+      const rawDecl = content.slice(stmt.getStart(sf), stmt.getEnd()).trim();
       if (isExported || exportedLocal.has(name)) {
-        lines.push(prefix + content.slice(stmt.getStart(sf), stmt.getEnd()).trim());
+        lines.push(prefix + rawDecl);
+      } else if (name) {
+        localTypes.set(name, rawDecl);
       }
     } else if (ts.isFunctionDeclaration(stmt)) {
       const name = stmt.name ? stmt.name.getText(sf) : '';
       if (isExported || isDefault || exportedLocal.has(name)) {
         if (stmt.body) {
-          lines.push(prefix + content.slice(stmt.getStart(sf), stmt.body.getStart(sf)).trimEnd() + ';');
+          const sig = prefix + content.slice(stmt.getStart(sf), stmt.body.getStart(sf)).trimEnd() + ';';
+          const retHint = !stmt.type ? summarizeReturns(stmt.body, sf) : '';
+          lines.push(retHint ? `${sig} /* returns: ${retHint} */` : sig);
         } else {
           lines.push(prefix + content.slice(stmt.getStart(sf), stmt.getEnd()).trim());
         }
@@ -232,7 +268,7 @@ for (const [filePath, content] of Object.entries(input)) {
           }
         }
         const heritage = stmt.heritageClauses ? ' ' + stmt.heritageClauses.map((h) => h.getText(sf)).join(' ') : '';
-        const clsHead = `${isExported ? 'export ' : 'export '}${isDefault ? 'default ' : ''}class ${name}${heritage}`;
+        const clsHead = `export ${isDefault ? 'default ' : ''}class ${name}${heritage}`;
         lines.push(members.length ? `${clsHead} {\n${members.join('\n')}\n}` : `${clsHead} {}`);
       }
     } else if (ts.isVariableStatement(stmt)) {
@@ -248,10 +284,12 @@ for (const [filePath, content] of Object.entries(input)) {
           const typeParams = fn.typeParameters ? `<${fn.typeParameters.map((p) => p.getText(sf)).join(', ')}>` : '';
           const params = fn.parameters.map((p) => p.getText(sf)).join(', ');
           const ret = fn.type ? `: ${fn.type.getText(sf)}` : '';
-          lines.push(`export ${kw} ${name}: ${asyncKw}${typeParams}(${params}) => ${ret ? ret.slice(2) : 'unknown'};`);
+          const retHint = !fn.type ? summarizeReturns(fn.body, sf) : '';
+          const baseLine = `export ${kw} ${name}: ${asyncKw}${typeParams}(${params}) => ${ret ? ret.slice(2) : 'unknown'};`;
+          lines.push(retHint ? `${baseLine} /* returns: ${retHint} */` : baseLine);
         } else if (decl.initializer) {
           const raw = decl.initializer.getText(sf).replace(/\s+/g, ' ').trim();
-          const preview = raw.length <= 120 ? raw : raw.slice(0, 117) + '...';
+          const preview = raw.length <= 1200 ? raw : raw.slice(0, 1197) + '...';
           lines.push(`export ${kw} ${name} = ${preview};`);
         } else {
           lines.push(`export ${kw} ${name};`);
@@ -261,7 +299,30 @@ for (const [filePath, content] of Object.entries(input)) {
       lines.push(content.slice(stmt.getStart(sf), stmt.getEnd()).trim());
     }
   }
-  out[filePath] = lines.join('\n');
+
+  // Include local helper types/interfaces referenced by exported signatures or React contexts
+  let bodyText = lines.join('\n');
+  const prependedTypes = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const [name, declText] of localTypes.entries()) {
+      const re = new RegExp(`\\b${name}\\b`);
+      if (contextTypes.has(name) || re.test(bodyText)) {
+        prependedTypes.push(declText);
+        bodyText = declText + '\n' + bodyText;
+        localTypes.delete(name);
+        added = true;
+      }
+    }
+  }
+  const referencedImports = importDecls.filter((imp) => {
+    const ids = [...imp.matchAll(/\b([A-Za-z_$][\w$]*)\b/g)].map((m) => m[1])
+      .filter((w) => !['import', 'type', 'from', 'as'].includes(w));
+    return ids.some((id) => new RegExp(`\\b${id}\\b`).test(bodyText));
+  });
+
+  out[filePath] = [...referencedImports, ...prependedTypes, ...lines].join('\n');
 }
 
 process.stdout.write(JSON.stringify(out));
@@ -467,7 +528,7 @@ def extract_ts_contract_py(content: str) -> str:
                 if ":" in lhs:
                     results.append(f"{lhs};")
                 else:
-                    preview = rhs if len(rhs) <= 120 else rhs[:117] + "..."
+                    preview = rhs if len(rhs) <= 1200 else rhs[:1197] + "..."
                     results.append(f"{lhs} = {preview};")
             else:
                 results.append(f"{raw_stmt};")
@@ -766,8 +827,111 @@ def _has_exported_symbol(source: str, name: str) -> bool:
     return False
 
 
+def _extract_express_routes_from_source(source: str) -> list[tuple[str, str, str]]:
+    """Return `(METHOD, path, handler_slice)` tuples for Express `/api/...` registrations."""
+    route_re = re.compile(
+        r"\b(?:app|router)\.(get|post|put|patch|delete)\s*\(\s*['\"`](/api[^'\"`\r\n]*)['\"`]",
+    )
+    matches = list(route_re.finditer(source))
+    out: list[tuple[str, str, str]] = []
+    for idx, m in enumerate(matches):
+        method = m.group(1).upper()
+        route_path = m.group(2).strip()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else min(len(source), m.end() + 3500)
+        out.append((method, route_path, source[m.end() : end]))
+    return out
+
+
+def extract_backend_wire_contract(sources: dict[str, str]) -> str:
+    """Summarize implemented backend Express routes, request fields, and `res.json` shapes."""
+    lines: list[str] = []
+    for path in sorted(p for p in sources if p.startswith("backend/src/routes") and p.endswith(".ts")):
+        src = sources[path]
+        if not src.strip() or src.strip() == "export {};":
+            continue
+        for method, route_path, body in _extract_express_routes_from_source(src):
+            q_keys: list[str] = []
+            for d in re.finditer(r"(?:const|let|var)\s*\{([^}{;]+)\}\s*=\s*(?:\(?\s*req\.query\b)", body):
+                for part in d.group(1).split(","):
+                    key = part.split(":")[0].split("=")[0].strip()
+                    if re.fullmatch(r"[A-Za-z_]\w*", key) and key not in q_keys:
+                        q_keys.append(key)
+            for p in re.finditer(r"\breq\.query\.([A-Za-z_]\w*)", body):
+                if p.group(1) not in q_keys:
+                    q_keys.append(p.group(1))
+
+            b_keys: list[str] = []
+            for d in re.finditer(r"(?:const|let|var)\s*\{([^}{;]+)\}\s*=\s*(?:\(?\s*req\.body\b)", body):
+                for part in d.group(1).split(","):
+                    key = part.split(":")[0].split("=")[0].strip()
+                    if re.fullmatch(r"[A-Za-z_]\w*", key) and key not in b_keys:
+                        b_keys.append(key)
+            for p in re.finditer(r"\breq\.body\.([A-Za-z_]\w*)", body):
+                if p.group(1) not in b_keys:
+                    b_keys.append(p.group(1))
+
+            ok_shapes: list[str] = []
+            for jm in re.finditer(r"\bres(?:\.status\(\s*(\d+)\s*\))?\.json\s*\(", body):
+                status = int(jm.group(1)) if jm.group(1) else 200
+                if status >= 400:
+                    continue
+                open_paren = jm.end() - 1
+                close_paren = _scan_balanced_end(body, open_paren, "(", ")")
+                arg = re.sub(r"\s+", " ", body[open_paren + 1 : close_paren - 1]).strip()
+                if arg and "{ error:" not in arg and "{error:" not in arg:
+                    preview = arg if len(arg) <= 140 else arg[:137] + "..."
+                    if preview not in ok_shapes:
+                        ok_shapes.append(preview)
+
+            parts = [f"- {method} {route_path}"]
+            if q_keys:
+                parts.append(f"query={{{', '.join(q_keys[:8])}}}")
+            if b_keys:
+                parts.append(f"body={{{', '.join(b_keys[:10])}}}")
+            if ok_shapes:
+                parts.append(f"returns {' | '.join(ok_shapes[:2])}")
+            lines.append("  ".join(parts))
+    return "\n".join(lines)[:5000]
+
+
+def extract_requirement_seed_aliases(requirement_yaml_text: str) -> list[dict[str, str]]:
+    """Extract case-isolated seed identities (`<base>+<hex>@domain` and `<base>__<hex>`) from requirements.yaml."""
+    aliases: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for match in re.finditer(
+        r"\b([A-Za-z0-9._-]+)\+([0-9a-f]{6,16})@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b",
+        requirement_yaml_text,
+    ):
+        base = f"{match.group(1)}@{match.group(3)}"
+        alias = match.group(0)
+        if ("email", alias) not in seen:
+            seen.add(("email", alias))
+            aliases.append({"kind": "email", "base": base, "alias": alias, "suffix": match.group(2)})
+
+    for match in re.finditer(r"\b([A-Za-z][A-Za-z0-9_]*?)__([0-9a-f]{6,16})\b", requirement_yaml_text):
+        base = match.group(1)
+        alias = match.group(0)
+        if ("username", alias) not in seen:
+            seen.add(("username", alias))
+            aliases.append({"kind": "username", "base": base, "alias": alias, "suffix": match.group(2)})
+    return aliases
+
+
+def _compile_express_route_regex(route_pattern: str) -> re.Pattern[str]:
+    segments = [seg for seg in route_pattern.strip().split("/") if seg]
+    regex_parts = []
+    for seg in segments:
+        if seg.startswith(":"):
+            regex_parts.append(r"[^/?#]+")
+        elif seg.startswith("{*") or seg == "*":
+            regex_parts.append(r".*")
+        else:
+            regex_parts.append(re.escape(seg))
+    return re.compile("^/" + "/".join(regex_parts) + "/?$")
+
+
 def verify_blueprint_contracts(blueprint, sources: dict[str, str]) -> dict[str, list[str]]:
-    """Zero-token static check for explicit exports, ARIA labels, placeholders, and routes."""
+    """Zero-token static check for exports, ARIA labels, placeholders, routes, single-<Layout>, and API alignment."""
     diagnostics: dict[str, list[str]] = {}
     for section in blueprint.sections:
         path = section.path
@@ -792,18 +956,83 @@ def verify_blueprint_contracts(blueprint, sources: dict[str, str]) -> dict[str, 
             if route not in src:
                 missing.append(f"{path}: missing required API route '{route}' declared in blueprint.")
         if missing:
-            diagnostics[path] = missing
+            diagnostics.setdefault(path, []).extend(missing)
+
+    # Anti-double-<Layout> check: if App.tsx wraps routes in <Layout>, page files must not render <Layout> again.
+    app_src = sources.get("frontend/src/App.tsx", "")
+    if re.search(r"<Layout\b", app_src):
+        for section in blueprint.sections:
+            path = section.path
+            if (
+                not path.startswith("frontend/src/")
+                or not path.endswith(".tsx")
+                or path in TEMPLATE_OWNED
+                or path in {"frontend/src/App.tsx", "frontend/src/components.tsx"}
+                or path not in sources
+            ):
+                continue
+            src = sources[path]
+            if re.search(r"\bfunction\s+Layout\b|\bconst\s+Layout\b", src):
+                continue
+            if re.search(r"<Layout\b", src):
+                diagnostics.setdefault(path, []).append(
+                    f"{path}: renders <Layout>, which is already wrapped around routes in frontend/src/App.tsx "
+                    f"and duplicates header/navigation landmarks (strict-mode violation). Remove <Layout> from {path}."
+                )
+
+    # Frontend <-> Backend /api/ static route alignment check when backend routes are implemented.
+    backend_routes: list[tuple[str, str, re.Pattern[str]]] = [
+        ("GET", "/api/health", re.compile(r"^/api/health/?$"))
+    ]
+    for path, src in sources.items():
+        if path.startswith("backend/src/routes") and path.endswith(".ts") and src.strip() != "export {};":
+            for method, rpath, _ in _extract_express_routes_from_source(src):
+                backend_routes.append((method, rpath, _compile_express_route_regex(rpath)))
+
+    if len(backend_routes) > 1:
+        method_map = {"get": "GET", "post": "POST", "put": "PUT", "patch": "PATCH", "del": "DELETE"}
+        call_re = re.compile(
+            r"\b(get|post|put|patch|del)\s*(?:<[^>;\n]*>)?\s*\(\s*(['\"`])(/api/[^'\"`\r\n]*)\2"
+        )
+        for section in blueprint.sections:
+            path = section.path
+            if not path.startswith("frontend/src/") or path in TEMPLATE_OWNED or path not in sources:
+                continue
+            src = sources[path]
+            for cm in call_re.finditer(src):
+                verb = method_map[cm.group(1)]
+                raw_url = cm.group(3)
+                # Normalize template `${...}` segments into concrete placeholder tokens before stripping query strings.
+                normalized_url = re.sub(r"\$\{[^}]+\}", "1", raw_url).split("?", 1)[0].split("#", 1)[0]
+                if not normalized_url.startswith("/api/"):
+                    continue
+                matched = any(
+                    b_method == verb and b_regex.match(normalized_url)
+                    for b_method, _, b_regex in backend_routes
+                )
+                if not matched:
+                    known_for_verb = [rp for bm, rp, _ in backend_routes if bm == verb]
+                    msg = (
+                        f"{path}: calls {verb} '{raw_url}', which matches no registered backend {verb} route "
+                        f"(known {verb} routes: {', '.join(known_for_verb[:12]) or 'none'})."
+                    )
+                    bucket = diagnostics.setdefault(path, [])
+                    if msg not in bucket:
+                        bucket.append(msg)
+
     return diagnostics
 
 
 # ------------------------------- Stage 5: Surgical Patch Engine & Stall Fuse
 
 def normalize_failure_signature(text: str) -> str:
-    """Normalize transient line numbers, ports, and hex values for stall detection."""
+    """Normalize transient line numbers, ports, query timestamps, temp paths, and hex values for stall detection."""
     cleaned = re.sub(r"\x1b\[[0-9;]*m", "", text)
+    cleaned = re.sub(r"\?t=\d+", "?t=#", cleaned)
     cleaned = re.sub(r"\(\d+,\d+\)", "(#,#)", cleaned)
     cleaned = re.sub(r":\d+:\d+", ":#:#", cleaned)
     cleaned = re.sub(r"localhost:\d+", "localhost:#", cleaned)
+    cleaned = re.sub(r"/(?:private/)?(?:tmp|var/folders)/[^\s:)'\"]+", "/tmp/#", cleaned)
     cleaned = re.sub(r"\b0x[0-9a-fA-F]+\b", "0x#", cleaned)
     lines: list[str] = []
     seen: set[str] = set()
@@ -1029,9 +1258,7 @@ def classify_reasoning_tier(
     if compact:
         return "fast"
     if phase == "repair":
-        return "deep" if repeat_count >= 1 else "fast"
-    if path.endswith((".sql", ".css")) or (
-        path in {"frontend/src/api.ts", "backend/src/routes.ts"} and len(body) < 500
-    ):
+        return "deep" if repeat_count >= 1 else "standard"
+    if path.endswith(".css") or (path == "backend/src/routes.ts" and len(body) < 250):
         return "fast"
     return "standard"

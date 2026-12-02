@@ -34,6 +34,8 @@ from blueprint.harness import (
     build_generation_prompt,
     build_repair_prompt,
     classify_reasoning_tier,
+    extract_backend_wire_contract,
+    extract_requirement_seed_aliases,
     extract_ts_contracts_batch,
     normalize_failure_signature,
     redact_secrets,
@@ -433,12 +435,39 @@ class Compiler:
         contracts: dict[str, str] = {}
         pending = {section.path: section for section in blueprint.sections if section.path not in done}
         workers = int(os.getenv("BLUEPRINT_WORKERS", "6"))
+        section_map = {s.path: s for s in blueprint.sections}
+        split_routes = [
+            s.path
+            for s in blueprint.sections
+            if s.path.startswith("backend/src/routes") and s.path != "backend/src/routes.ts" and s.path.endswith(".ts")
+        ]
+        backend_wire_providers = split_routes or (
+            ["backend/src/routes.ts"] if "backend/src/routes.ts" in section_map else []
+        )
+
+        def _depends_transitively_on(start: str, goal: str, seen_nodes: set[str] | None = None) -> bool:
+            visited = seen_nodes or set()
+            if start in visited or start not in section_map:
+                return False
+            visited.add(start)
+            for d in section_map[start].depends:
+                if d == goal or _depends_transitively_on(d, goal, visited):
+                    return True
+            return False
+
+        implicit_api_deps = [
+            rp for rp in backend_wire_providers if not _depends_transitively_on(rp, "frontend/src/api.ts")
+        ]
+
+        def _is_ready(sec: Section) -> bool:
+            if not all(dep in done or dep in TEMPLATE_OWNED for dep in sec.depends):
+                return False
+            if sec.path == "frontend/src/api.ts":
+                return all(rp in done or rp not in pending for rp in implicit_api_deps)
+            return True
+
         if not done and len(pending) > 1:
-            ready_initial = [
-                section
-                for section in pending.values()
-                if all(dep in done or dep in TEMPLATE_OWNED for dep in section.depends)
-            ]
+            ready_initial = [section for section in pending.values() if _is_ready(section)]
             if ready_initial:
                 warmup = next((s for s in ready_initial if s.path.endswith(".sql")), ready_initial[0])
                 done[warmup.path] = self.write_file(blueprint, warmup, done, contracts=contracts)
@@ -449,7 +478,13 @@ class Compiler:
         if done:
             contracts.update(extract_ts_contracts_batch(self.output, done))
         while pending:
-            ready = [section for section in pending.values() if all(dep in done or dep in TEMPLATE_OWNED for dep in section.depends)]
+            ready = [section for section in pending.values() if _is_ready(section)]
+            if not ready:
+                ready = [
+                    section
+                    for section in pending.values()
+                    if all(dep in done or dep in TEMPLATE_OWNED for dep in section.depends)
+                ]
             if not ready:
                 raise RuntimeError(f"Blueprint dependency cycle: {sorted(pending)}")
             with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -526,6 +561,13 @@ class Compiler:
             else:
                 dep_view = raw if raw.strip() else sections[path].body
             dependencies.append(f"--- {path} ---\n{dep_view}")
+        if section.path == "frontend/src/api.ts":
+            wire = extract_backend_wire_contract(done)
+            if wire.strip():
+                dependencies.append(
+                    "--- Implemented backend HTTP routes (match exact methods, paths, query/body keys, and JSON envelopes) ---\n"
+                    f"{wire}"
+                )
         system, user = build_generation_prompt(
             blueprint.shared, section.path, section.body, dependencies, compact=compact
         )
@@ -587,11 +629,39 @@ class Compiler:
                                 if check_frontend:
                                     connection.request("GET", "/")
                                     page = connection.getresponse()
+                                    page.read()
                                     if page.status != 200 or "text/html" not in page.getheader("Content-Type", ""):
                                         return 2, "frontend-failed", "GET / did not serve the production HTML."
                                 if "Seeding failed;" in logs:
                                     logs = re.sub(r"backend/dist/([\w/-]+)\.js", r"backend/src/\1.ts", logs)
                                     return 2, "seed-failed", logs[-8000:]
+                                # Probe static parameterless GET /api/... routes for unhandled 500s or 404 route mismatches.
+                                backend_src_dir = self.output / "backend" / "src"
+                                if backend_src_dir.is_dir():
+                                    smoke_routes: list[str] = []
+                                    for ts_file in sorted(backend_src_dir.glob("routes*.ts")):
+                                        for rm in re.finditer(
+                                            r"\b(?:app|router)\.get\s*\(\s*['\"](/api/[A-Za-z0-9_/-]+)['\"]",
+                                            ts_file.read_text(encoding="utf-8", errors="ignore"),
+                                        ):
+                                            rp = rm.group(1)
+                                            if ":" not in rp and rp != "/api/health" and rp not in smoke_routes:
+                                                smoke_routes.append(rp)
+                                    for rp in smoke_routes[:8]:
+                                        connection.request("GET", rp)
+                                        resp = connection.getresponse()
+                                        body_bytes = resp.read()
+                                        if resp.status >= 500 or (
+                                            resp.status == 404 and b"Unknown API route" in body_bytes
+                                        ):
+                                            time.sleep(0.05)
+                                            err_logs = (scratch / "startup.log").read_text(errors="replace")
+                                            err_logs = re.sub(r"backend/dist/([\w/-]+)\.js", r"backend/src/\1.ts", err_logs)
+                                            return (
+                                                2,
+                                                "api-smoke-failed",
+                                                f"GET {rp} returned HTTP {resp.status}: {body_bytes.decode('utf-8', 'replace')[:400]}\n{err_logs[-6000:]}",
+                                            )
                                 return 3, "ready", ""
                             except (OSError, HTTPException, ValueError, AttributeError) as error:
                                 return 1, "health-failed", str(error)
@@ -723,6 +793,14 @@ class Compiler:
                     dep_contracts[path] = dependency.body[:2000] if dependency else ""
             else:
                 dep_contracts[path] = sources[path][:4000]
+        if "frontend/src/api.ts" in editable_depends:
+            wire = extract_backend_wire_contract(sources)
+            if wire.strip():
+                dep_contracts["backend/src/routes (HTTP wire summary)"] = wire
+                editable_depends["frontend/src/api.ts"] = [
+                    *editable_depends["frontend/src/api.ts"],
+                    "backend/src/routes (HTTP wire summary)",
+                ]
 
         stub_set = stubs or set()
         use_patch = (
@@ -780,6 +858,17 @@ class Compiler:
             log(f"input recording failed: {error}")
         set_aside_existing(self.output)
         shutil.copytree(TEMPLATE, self.output, dirs_exist_ok=True)
+        try:
+            req_yaml_path = self.requirement_dir / "requirements.yaml"
+            if req_yaml_path.is_file():
+                seed_aliases = extract_requirement_seed_aliases(req_yaml_path.read_text(encoding="utf-8", errors="ignore"))
+                if seed_aliases:
+                    alias_target = self.output / "backend" / "src" / "seed-aliases.json"
+                    alias_target.parent.mkdir(parents=True, exist_ok=True)
+                    alias_target.write_text(json.dumps(seed_aliases, indent=1), encoding="utf-8")
+                    self.stage("seed-aliases", count=len(seed_aliases))
+        except Exception as error:  # noqa: BLE001 - seed alias extraction must never abort compilation
+            log(f"seed alias extraction failed: {error}")
         install_errors: list[Exception] = []
         installer = threading.Thread(
             target=lambda: self._run_install_into(install_errors),
@@ -865,7 +954,9 @@ class Compiler:
                 if repair_budget == 0:
                     break
                 repair_budget -= 1
-                call_tier = "deep" if prior_count >= 1 else "fast"
+                call_tier = classify_reasoning_tier(
+                    target or "batch", "", phase="repair", repeat_count=prior_count
+                )
                 force_full = prior_count >= 1 and not target_last_changed.get(sig_key, True)
                 files = self.repair(
                     blueprint,

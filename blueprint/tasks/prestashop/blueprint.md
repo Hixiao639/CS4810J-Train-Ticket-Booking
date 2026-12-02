@@ -93,16 +93,16 @@ Order details block: `<section role="region" aria-label="Order details">` listin
 
 Listing (category pages): left `<section role="region" aria-label="Filters">` with button `Clear all`, checkboxes `In stock`, `On sale`, size checkboxes `S, M, L, XL`, color checkboxes `White, Black`, composition `Cotton, Ceramic, Polyester`, brand `Hummingbird, Studio Basics`, and `<label>` `Minimum price` number input (applied as typed; empty = no minimum). Filters combine by intersection; facet values within a group are OR. Right: `<div role="status" aria-label="Product count">Showing {start}-{end} of {total} item(s)</div>`, `<label>`ed select `Sort by` (Relevance, Name A to Z, `Price, low to high`, Price high to low), `<section role="region" aria-label="Product list">` with the page's cards (12 per page, catalog order = position), and `<nav aria-label="Pagination">` with buttons `Previous`, page numbers (aria-label `Page n`) and `Next` (disabled at the ends). Any filter change returns to page 1. `Clear all` resets every filter including the minimum price input (to empty).
 
-Product detail: breadcrumb; `<section role="region" aria-label="Product images">` with exactly one named `<img alt={name}>` (the main image, `src` differs per side Front/Back and color), thumbnail buttons `Front` and `Back` (their inner images use `alt=""`) and button `Zoom` (opens `role="dialog" aria-label="Product image"` with `<img alt={name}>` of the current side and button `Close`); h1 name; `<section role="region" aria-label="Product information">` with `Sale price` and (when discounted) `Regular price` regions for the SELECTED combination, a badge `Save 20%`, text "Tax included. Tax excluded: $20.00", the description, `<div role="status" aria-label="Stock">Available stock: {n}</div>`, `<label>`ed select `Size`, color radios (`<label><input type="radio" name="color">White</label>`), button `Decrease quantity` (disabled at 1), number input `aria-label="Quantity"` (default 1), button `Increase quantity`, button `Add to cart`, link `Wishlist`, and errors in `role="alert"`. Tabs `Description` / `Product Details` (`role="tab"` + `role="tabpanel"` with `aria-labelledby` the tab id; ids must not contain spaces); Product Details panel: `Reference: HB-DETAIL`, `Brand`, h3 `Data sheet`, `Composition: cotton` (lowercase), `Features: Regular fit`. Region `Reviews`: "Average rating: 4", review titles/bodies, button `Write your review`. Region `Recently viewed` (product names visited in this browser session, most recent first, including the current product, as links) and region `Related products` (links). Wishlist link and Write your review: when logged out open the Sign in required dialog; Wishlist when logged in → `/my-account/wishlists`.
+Product detail: breadcrumb; `<section role="region" aria-label="Product images">` with exactly one named `<img alt={name}>` (the main image, `src` differs per side Front/Back and color), thumbnail buttons `Front` and `Back` (their inner images use `alt=""`) and button `Zoom` (opens `role="dialog" aria-label="Product image"` with `<img alt={name}>` of the current side and button `Close`); `<section role="region" aria-label="Product information">` containing `<h1>{name}</h1>`, `Sale price` and (when discounted) `Regular price` regions for the SELECTED combination, a badge `Save 20%`, text "Tax included. Tax excluded: $20.00", the description, `<div role="status" aria-label="Stock">Available stock: {n}</div>`, `<label>`ed select `Size`, color radios (`<label><input type="radio" name="color">White</label>`), button `Decrease quantity` (disabled at 1), number input `aria-label="Quantity"` (default 1), button `Increase quantity`, button `Add to cart`, link `Wishlist`, and errors in `role="alert"`. Tabs `Description` / `Product Details` (`role="tab"` + `role="tabpanel"` with `aria-labelledby` the tab id; ids must not contain spaces); Product Details panel: `Reference: HB-DETAIL`, `Brand`, h3 `Data sheet`, `Composition: cotton` (lowercase), `Features: Regular fit`. Region `Reviews`: "Average rating: 4", review titles/bodies, button `Write your review`. Region `Recently viewed` (product names visited in this browser session, most recent first, including the current product, as links) and region `Related products` (links). Wishlist link and Write your review: when logged out open the Sign in required dialog; Wishlist when logged in → `/my-account/wishlists`.
 
-Cart page: h1 `Shopping cart`; when empty the text "Your cart is empty."; else a table with one `<tr aria-label={product name}>` per item: `<img alt={name}>`, name, `Size: M`, `Color: White`, `<div role="region" aria-label="Unit price">`, buttons `Decrease quantity` / `Increase quantity`, `<input type="number" aria-label="Quantity">` (on change/blur: PATCH; keyed by quantity so it resets after reloads), `<div role="region" aria-label="Subtotal">`, button `Delete`. Link `Continue shopping` → `/category/men`. Aside `<section role="region" aria-label="Cart summary">` with regions `Items subtotal`, `Shipping`, `Discount` (only when > 0), `Total`, text "Taxes included in all prices.", button `Proceed to checkout` (→ `/checkout`).
+Cart page: h1 `Shopping cart`; when empty the text "Your cart is empty."; else a table with one `<tr aria-label={product name}>` per item: `<img alt={name}>`, name, `Size: M`, `Color: White`, `<div role="region" aria-label="Unit price">`, buttons `Decrease quantity` / `Increase quantity`, `<input type="number" aria-label="Quantity">` (on change/blur: PATCH; keyed by quantity so it resets after reloads), `<div role="region" aria-label="Subtotal">`, button `Delete` (DELETE `/api/cart/items/:id` returns `{ cart }`). Link `Continue shopping` → `/category/men`. Aside `<section role="region" aria-label="Cart summary">` with `<div role="region" aria-label="Items subtotal">`, `Shipping`, `Discount` (only when > 0), `Total`, text "Taxes included in all prices.", button `Proceed to checkout` (→ `/checkout`).
 
 Checkout page (`/checkout`), all sections stacked, Order summary aside (`<section role="region" aria-label="Order summary">` listing `q × name`, regions `Subtotal`, `Shipping`, `Total` from the cart):
-1. `<section role="region" aria-label="Personal Information">`: logged in → "Connected as {name} ({email})."; logged out → link to sign in and button `Continue`.
+1. `<section role="region" aria-label="Personal Information">`: logged in → "Connected as {name} ({email})." (plus button `Continue` → step 2 when `step === 'personal'`); logged out → link to sign in and button `Continue` (→ step 2).
 2. `<section role="region" aria-label="Addresses">`: when it is the current step: one row per address with radio (`aria-label={alias}`, name group `co-address`), address lines, button `Edit address {alias}`; button `Add new address`; checkbox `aria-label="Use same address"` (checked by default); button `Continue` (requires a selected address). When unchecked, a separate `<section role="region" aria-label="Invoice address">` lists the addresses (alias + street) as radios. Add/Edit shows the address form inline with `Save` and `Cancel`. When the step is completed: only a summary line and button `Edit Addresses` (no radios rendered).
 3. `<section role="region" aria-label="Shipping Method">`: current step → radio `Delivery` with `<div role="region" aria-label="Shipping cost">$5.00</div>` and button `Continue`; completed → summary + button `Edit Shipping Method` (reopening keeps Delivery checked).
 4. `<section role="region" aria-label="Payment">`: radios `Bank wire`, `Pay by Check`; checkbox `aria-label="Terms and conditions"`; a link `Terms and conditions` that toggles a `<section role="region" aria-label="Terms and conditions">` with text; button `Place order` disabled until terms checked and a payment chosen → POST order → `/order-confirmation/:reference`.
-Logged-in customers start at step 2; anonymous at step 1. Each Continue is scoped inside its own region.
+Initialise `step` synchronously as `useState<Step>(user ? "addresses" : "personal")` (and advance `"personal"` → `"addresses"` in `useEffect` when `user` becomes non-null); anonymous starts at step 1. Each Continue is scoped inside its own region.
 
 Address form fields: `<label>` `Alias`, `First name`, `Last name`, `Address`, `Postal code`, `City`, `<select>` `Country` (first option "-- please choose --", then China, France, United States), `Phone`.
 
@@ -116,49 +116,49 @@ All tables.
 Depends on: backend/src/schema.sql
 Covers: REQ-6, REQ-7
 
-`COOKIE = "ps_session"`, hashing helpers, `sessionToken(req)`, `currentCustomer(db, req)` → `{ id, email, firstName, lastName, name }` (join Session → Customer).
+`import type Database from "better-sqlite3"` (`db: Database.Database`); `COOKIE = "ps_session"`, hashing helpers, `sessionToken(req)`, `currentCustomer(db, req)` → `{ id, email, firstName, lastName, name }` (join Session → Customer).
 
 ## File: backend/src/seed.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: all
 
-Insert the Seed section exactly in one transaction.
+Insert the Seed section exactly in one transaction (`db: Database.Database`).
 
 ## File: backend/src/catalog.ts
 Depends on: backend/src/schema.sql
 Covers: all
 
-Helpers: `combinations(db, productId)`, `productShape(db, row)`, `CART_COOKIE = "ps_cart"`, `cartToken(req)`, `cartSummary(db, token)`, `ensureCart(db, req, res)` (create Cart + Set-Cookie when missing; return token).
+Helpers (`db: Database.Database`): `combinations(db, productId)`, `productShape(db, row)`, `CART_COOKIE = "ps_cart"`, `cartToken(req)`, `cartSummary(db, token)`, `ensureCart(db, req, res)` (create Cart + Set-Cookie when missing; return token).
 
 ## File: backend/src/routes-shop.ts
 Depends on: backend/src/schema.sql, backend/src/catalog.ts
 Covers: REQ-1, REQ-2, REQ-3, REQ-4, REQ-7.6, REQ-7.9
 
-`registerShopRoutes(app, db)`: products list/detail/search, cart get/add/update/delete (business rules).
+`registerShopRoutes(app, db: Database.Database)`: products list/detail/search, cart get/add/update/delete (business rules).
 
 ## File: backend/src/routes-account.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts, backend/src/catalog.ts
 Covers: REQ-5, REQ-6, REQ-7
 
-`registerAccountRoutes(app, db)`: session, registration, information update, password reset, addresses, orders (place/list/get/reorder/invoice PDF — send the PDF with `res.type("application/pdf").setHeader("Content-Disposition", ...).send(Buffer.from(pdf, "latin1"))`), wishlists.
+`registerAccountRoutes(app, db: Database.Database)`: session, registration, information update, password reset, addresses, orders (place/list/get/reorder/invoice PDF — send the PDF with `res.type("application/pdf").setHeader("Content-Disposition", ...).send(Buffer.from(pdf, "latin1"))`), wishlists.
 
 ## File: backend/src/routes.ts
 Depends on: backend/src/routes-shop.ts, backend/src/routes-account.ts
 Covers: all
 
-`registerRoutes(app, db)` calls both.
+`registerRoutes(app, db: Database.Database)` calls both.
 
 ## File: frontend/src/api.ts
 Depends on: -
 Covers: all
 
-Types and wrappers for every endpoint; `money(n)` → `$24.00`; `artwork(product, side, color)` → an inline SVG data URI that differs by product id, side ("Front"/"Back") and color.
+Types and wrappers over `http.ts` for every endpoint (returning `Promise<Result<T>>`); `money(n)` → `$24.00`; `artwork(product, side, color)` → an inline SVG data URI that differs by product id, side ("Front"/"Back") and color.
 
 ## File: frontend/src/store.tsx
 Depends on: frontend/src/api.ts
 Covers: all
 
-Context: `user`, `refreshUser`, `setUser`, `cart`, `refreshCart`, `setCart`, `products` (all, loaded once), `recent: {id,name}[]` + `visit(product)`, modal state: `quickView: Product | null`, `added: { name, size, color, quantity } | null`, `signinPrompt: string` with setters. Provider loads user, cart and products on mount.
+Export `StoreProvider` and `useStore()`. Context: `user`, `refreshUser`, `setUser`, `cart`, `refreshCart`, `setCart`, `products` (all, loaded once), `recent: {id,name}[]` + `visit(product)`, modal state: `quickView: Product | null`, `added: { name, size, color, quantity } | null`, `signinPrompt: string` with setters. Provider loads user, cart and products on mount.
 
 ## File: frontend/src/components.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx
@@ -170,37 +170,37 @@ Covers: all
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-1
 
-`HomePage` with Carousel (local state + interval) and the regions.
+`HomePage` with Carousel (local state + interval) and the regions. Do NOT wrap in `<Layout>` (`App.tsx` wraps all routes in `<Layout>`).
 
 ## File: frontend/src/pages/Catalog.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-2
 
-`CategoryPage({ slug })` (filters, sort, pagination as local state, reset on mount) and `SearchPage({ q })`.
+`CategoryPage({ slug })` (filters, sort, pagination as local state, reset on mount) and `SearchPage({ q })`. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Product.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-1.7, REQ-3
 
-`ProductPage({ id })`: load product; selected size/color default to the first combination; quantity as a string state; Add to cart posts the matching combination id; on success refreshCart and open the added dialog; on error show the alert. Call `visit` when loaded.
+`ProductPage({ id })`: load product; selected size/color default to the first combination; quantity as a string state; Add to cart posts the matching combination id; on success refreshCart and open the added dialog; on error show the alert. Call `visit` when loaded. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Cart.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-3.3, REQ-4, REQ-7.6
 
-`CartPage` per contract (refresh cart on mount).
+`CartPage` per contract (refresh cart on mount; `Cart summary` always stays rendered when items exist, and when empty shows "Your cart is empty."). Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Checkout.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-4.3, REQ-5
 
-`CheckoutPage` with local state: step ('personal'|'addresses'|'shipping'|'payment'), selected address id, sameAddress, invoice id, form ('' | 'new' | id), shipping, payment, terms, termsOpen; loads addresses when logged in. `ConfirmationPage({ reference })`.
+`CheckoutPage` with local state: step ('personal'|'addresses'|'shipping'|'payment'), selected address id, sameAddress, invoice id, form ('' | 'new' | id), shipping, payment, terms, termsOpen; loads addresses when logged in. `ConfirmationPage({ reference })`. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Account.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-6, REQ-7
 
-`LoginPage, RegistrationPage, RecoveryPage, AccountPage, InformationPage, AddressesPage, AddressFormPage({ id? }), OrdersPage, OrderPage({ reference }), WishlistsPage, WishlistPage({ id })`. Account pages redirect to `/login` when logged out.
+`LoginPage, RegistrationPage, RecoveryPage, AccountPage, InformationPage, AddressesPage, AddressFormPage({ id? }), OrdersPage, OrderPage({ reference }), WishlistsPage, WishlistPage({ id })`. Account pages redirect to `/login` when logged out. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/App.tsx
 Depends on: frontend/src/store.tsx, frontend/src/components.tsx, frontend/src/pages/Home.tsx, frontend/src/pages/Catalog.tsx, frontend/src/pages/Product.tsx, frontend/src/pages/Cart.tsx, frontend/src/pages/Checkout.tsx, frontend/src/pages/Account.tsx

@@ -153,49 +153,49 @@ All tables of the data model.
 Depends on: backend/src/schema.sql
 Covers: REQ-2
 
-`COOKIE = "so_session"`, `hashPassword`, `verifyPassword`, `sessionToken(req)`, `currentUser(db, req)` → `{ id, name, email } | undefined`, `startSession(db, res, userId)` (Max-Age=2592000), `now()` as in the clock section.
+`import type Database from "better-sqlite3"` (`db: Database.Database`); `COOKIE = "so_session"`, `hashPassword`, `verifyPassword`, `sessionToken(req)`, `currentUser(db, req)` → `{ id, name, email } | undefined`, `startSession(db, res, userId)` (Max-Age=2592000), `now()` as in the clock section.
 
 ## File: backend/src/seed.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: all
 
-`export function seed(db)` — insert everything listed in the Seed section exactly (skip when any User exists), in one transaction, using small helper functions `question(...)`, `answer(...)`, `comment(...)` that also insert the initial Revision rows.
+`export function seed(db: Database.Database)` — insert everything listed in the Seed section exactly (skip when any User exists), in one transaction, using small helper functions `question(...)`, `answer(...)`, `comment(...)` that also insert the initial Revision rows.
 
 ## File: backend/src/common.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: all
 
-Helpers shared by route files: `text(v)`, `reputation(db, userId)`, `score(db, type, id)`, `tagsOf(db, questionId)`, `badgesOf(db, userId)`, `author(db, userId)` → `{ id, name, createdAt, reputation, badges: count }`, `parseTags(v)`, `summary(db, row)` → Summary.
+Helpers shared by route files (`db: Database.Database`): `text(v)`, `reputation(db, userId)`, `score(db, type, id)`, `tagsOf(db, questionId)`, `badgesOf(db, userId)`, `author(db, userId)` → `{ id, name, createdAt, reputation, badges: count }`, `parseTags(v)`, `summary(db, row)` → Summary.
 
 ## File: backend/src/routes-questions.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts, backend/src/common.ts
 Covers: REQ-1, REQ-3, REQ-4, REQ-6.3, REQ-6.4, REQ-6.5
 
-`export function registerQuestionRoutes(app, db)`: question list, search, create, detail (with answers and comments shaped as in the contract; `editable` = mine and `now() − created_at < 5 min`), update, delete, revisions, answers create/update/delete/accept, votes on posts — all business rules above.
+`export function registerQuestionRoutes(app: Express, db: Database.Database)`: question list, search, create, detail (with answers and comments shaped as in the contract; `editable` = mine and `now() − created_at < 5 min`), update, delete, revisions, answers create/update/delete/accept, votes on posts — all business rules above.
 
 ## File: backend/src/routes-community.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts, backend/src/common.ts
 Covers: REQ-2, REQ-5, REQ-6, REQ-7
 
-`export function registerCommunityRoutes(app, db)`: session (login/logout/current), sign up, comments create/update/delete/vote, tags list/get/watch/suggestions, sidebar, filters, users list/get/update, badges.
+`export function registerCommunityRoutes(app: Express, db: Database.Database)`: session (login/logout/current), sign up, comments create/update/delete/vote, tags list/get/watch/suggestions, sidebar, filters, users list/get/update, badges.
 
 ## File: backend/src/routes.ts
 Depends on: backend/src/routes-questions.ts, backend/src/routes-community.ts
 Covers: all
 
-`export function registerRoutes(app, db) { registerQuestionRoutes(app, db); registerCommunityRoutes(app, db); }`
+`import type { Express } from "express"; import type Database from "better-sqlite3"; export function registerRoutes(app: Express, db: Database.Database) { registerQuestionRoutes(app, db); registerCommunityRoutes(app, db); }`
 
 ## File: frontend/src/api.ts
 Depends on: -
 Covers: all
 
-Types (`Summary, QuestionDetail, Answer, Comment, Author, Tag, Profile, Badge, SidebarData, Filter`) and wrappers for every endpoint, plus `formatDate(iso)` → `Jul 1, 2026 at 08:00` (UTC, months Jan..Dec) and `Markdown({ source })` is NOT here (see components).
+Types (`Summary, QuestionDetail, Answer, Comment, Author, Tag, Profile, Badge, SidebarData, Filter`) and wrappers over `http.ts` for every endpoint (returning `Promise<Result<T>>`), plus `formatDate(iso)` → `Jul 1, 2026 at 08:00` (UTC, months Jan..Dec) and `Markdown({ source })` is NOT here (see components).
 
 ## File: frontend/src/app-state.tsx
 Depends on: frontend/src/api.ts
 Covers: REQ-2, REQ-6
 
-React context: `user`, `refreshUser()`, `setUser`, `sidebar` + `refreshSidebar()`, `appliedFilter: { unanswered, sort, tags } | null` + `setAppliedFilter`, `notice: string` + `setNotice` (a message shown on the next page, cleared when another page mounts after being shown once). Provider loads session and sidebar on mount and whenever the user changes.
+Export `AppProvider` and `useAppState()`. React context: `user`, `refreshUser()`, `setUser`, `sidebar` + `refreshSidebar()`, `appliedFilter: { unanswered, sort, tags } | null` + `setAppliedFilter`, `notice: string` + `setNotice` (a message shown on the next page, cleared when another page mounts after being shown once). Provider loads session and sidebar on mount and whenever the user changes.
 
 ## File: frontend/src/components.tsx
 Depends on: frontend/src/api.ts, frontend/src/app-state.tsx
@@ -213,7 +213,7 @@ export function Feed({ heading, tag?, withFilter })   // region "Question feed":
 Depends on: frontend/src/api.ts, frontend/src/app-state.tsx, frontend/src/components.tsx
 Covers: REQ-1.3, REQ-3.2, REQ-3.4, REQ-3.5, REQ-3.6, REQ-3.7, REQ-3.9, REQ-3.10, REQ-4, REQ-5
 
-`export function QuestionPage({ id })` — the detail page per contract, including author cards, vote columns, Comments blocks (with Show more, edit, reply, delete, vote), answers with sort select, inline answer editing, timeline, confirm-deletion dialog, Your Answer. Reload the question after every mutation (without record=1).
+`export function QuestionPage({ id })` — the detail page per contract, including `<section role="region" aria-label="Question post">` (vote column, `<button type="button">Save</button>`, `<button type="button">Timeline</button>`, Markdown body, tag links, action buttons `Share`, `Edit`, `Follow`, `Delete`, author card, Comments block), answers with sort select, inline answer editing, timeline (`Revision history` region), confirm-deletion dialog, Your Answer. Reload the question after every mutation (without record=1). Do NOT wrap in `<Layout>` (`App.tsx` wraps all routes in `<Layout>`).
 
 ## File: frontend/src/pages/QuestionForms.tsx
 Depends on: frontend/src/api.ts, frontend/src/app-state.tsx, frontend/src/components.tsx
@@ -224,27 +224,27 @@ QuestionFields({ value, errors, onChange, suggestions }) — <label> "Title" inp
   buttons Bold / Italic / Code; <label> "Body" textarea; region "Preview" rendering <Markdown source={body}>;
   <label> "Tags" input; when suggestions non-empty: region "Suggestions" listing each suggestion as plain text (span); errors under their fields.
   Typing in Tags fetches /api/tag-suggestions?q=<value>.
-export function AskPage()          // requires login
-export function EditQuestionPage({ id })   // loads question + revisions first, then renders fields prefilled (tags joined by ",")
+export function AskPage()          // requires login; do NOT wrap in <Layout>
+export function EditQuestionPage({ id })   // loads question + revisions first, then renders fields prefilled (tags joined by ","); do NOT wrap in <Layout>
 ```
 
 ## File: frontend/src/pages/Lists.tsx
 Depends on: frontend/src/api.ts, frontend/src/app-state.tsx, frontend/src/components.tsx
 Covers: REQ-1, REQ-6, REQ-7.3
 
-`HomePage, QuestionsPage, SearchPage({ q }), TagsPage, TagPage({ name }), UsersPage, BadgesPage` per contract.
+`HomePage, QuestionsPage, SearchPage({ q }), TagsPage, TagPage({ name }), UsersPage, BadgesPage` per contract. Do NOT wrap any of these pages in `<Layout>` (`App.tsx` wraps every route in `<Layout>`).
 
 ## File: frontend/src/pages/Account.tsx
 Depends on: frontend/src/api.ts, frontend/src/app-state.tsx, frontend/src/components.tsx
 Covers: REQ-2
 
-`LoginPage, SignupPage` per contract (forms use `noValidate`; field errors from the `errors` object). Success: `refreshUser()` then `navigate("/")`.
+`LoginPage, SignupPage` per contract (forms use `noValidate`; field errors from the `errors` object). Success: `refreshUser()` then `navigate("/")`. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Profile.tsx
 Depends on: frontend/src/api.ts, frontend/src/app-state.tsx, frontend/src/components.tsx
 Covers: REQ-2.3, REQ-2.4, REQ-7
 
-`ProfilePage({ id })` and `ProfileEditPage({ id })` per contract. Profile tab state is local (default Summary, reset on mount).
+`ProfilePage({ id })` and `ProfileEditPage({ id })` per contract. Profile tab state is local (default Summary, reset on mount). Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/App.tsx
 Depends on: frontend/src/app-state.tsx, frontend/src/components.tsx, frontend/src/pages/QuestionPage.tsx, frontend/src/pages/QuestionForms.tsx, frontend/src/pages/Lists.tsx, frontend/src/pages/Account.tsx, frontend/src/pages/Profile.tsx

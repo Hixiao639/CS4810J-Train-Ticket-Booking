@@ -254,8 +254,8 @@ server.listen(Number(process.env.PORT), () => {
                 self.assertEqual(compiler.compile(), 0)
 
             stalled_calls = [c for c in calls if c[0] == stalled_file]
-            # Round 0: fast/patch -> Round 1: deep/full-file -> Round 2: skipped via stall fuse!
-            self.assertEqual(stalled_calls, [(stalled_file, "fast", False), (stalled_file, "deep", True)])
+            # Round 0: standard/patch -> Round 1: deep/full-file -> Round 2: skipped via stall fuse!
+            self.assertEqual(stalled_calls, [(stalled_file, "standard", False), (stalled_file, "deep", True)])
             stalled_stages = [s for s in compiler.report["stages"] if s["stage"] == "repair-target-stalled"]
             self.assertEqual(len(stalled_stages), 1)
             self.assertEqual(stalled_stages[0]["file"], stalled_file)

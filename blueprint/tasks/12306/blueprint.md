@@ -87,73 +87,73 @@ All tables.
 Depends on: backend/src/schema.sql
 Covers: REQ-2, REQ-5, REQ-6
 
-`COOKIE = "rail_session"`, hashing helpers, `sessionToken(req)`, `currentUser(db, req)` → `{ id, name (username), email }`, `startSession(db, res, userId)`.
+`import type Database from "better-sqlite3"` (`db: Database.Database`); `COOKIE = "rail_session"`, hashing helpers, `sessionToken(req)`, `currentUser(db, req)` → `{ id, name (username), email }`, `startSession(db, res, userId)`.
 
 ## File: backend/src/seed.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: all
 
-The Seed section exactly, in one transaction.
+The Seed section exactly, in one transaction (`db: Database.Database`).
 
 ## File: backend/src/routes-account.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: REQ-2, REQ-6, REQ-7
 
-`registerAccountRoutes(app, db)`: session, registration, recovery, profile and its changes, passengers.
+`registerAccountRoutes(app, db: Database.Database)`: session, registration, recovery, profile and its changes, passengers.
 
 ## File: backend/src/routes-travel.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: REQ-3, REQ-4, REQ-5, REQ-8
 
-`registerTravelRoutes(app, db)`: trains, orders (with the replace rule, categories and filters).
+`registerTravelRoutes(app, db: Database.Database)`: trains, orders (with the replace rule, categories and filters).
 
 ## File: backend/src/routes.ts
 Depends on: backend/src/routes-account.ts, backend/src/routes-travel.ts
 Covers: all
 
-`registerRoutes(app, db)` calls both.
+`registerRoutes(app, db: Database.Database)` calls both.
 
 ## File: frontend/src/api.ts
 Depends on: -
 Covers: all
 
-Types and wrappers; `CITIES` table `[english, chinese, pinyin, group]`; `GUIDE` table; `SALE_DATES` (2026-07-21 … 2026-08-04); `validateSearch(from, to, date)` returning the exact message or "".
+Types and wrappers over `http.ts` (each wrapper returns `Promise<Result<T>>`); `CITIES` table `[english, chinese, pinyin, group]`; `GUIDE` table; `SALE_DATES` (2026-07-21 … 2026-08-04); `validateSearch(from, to, date)` returning the exact message or "".
 
 ## File: frontend/src/store.tsx
 Depends on: frontend/src/api.ts
 Covers: all
 
-Context: `user`, `loaded`, `refreshUser`, `setUser`, `flash` + `setFlash(message)` (shown on the current page and the next page only).
+Export `AppProvider` and `useStore()`. Context: `user`, `loaded`, `refreshUser`, `setUser`, `flash` + `setFlash(message)` (shown on the current page and the next page only).
 
 ## File: frontend/src/components.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx
 Covers: all
 
-`Layout({ children })` (header, nav with dropdowns, flash), `SearchForm({ initial })` (pickers as local state), `CenterShell({ children })` (redirects to `/login` when logged out once loaded), `Alert`, `Countdown({ seconds })`.
+`Layout({ children })` (header, nav with dropdowns, flash; `My 12306` link navigates to `/center` when logged in or `/login` when logged out), `SearchForm({ initial, onPickerOpenChange? })` (pickers as local state; notifies parent when any From/To/Date picker is open), `CenterShell({ children })` (redirects immediately to `/login` when `loaded && !user` and renders `null` while `!user`), `Alert`, `Countdown({ seconds })`.
 
 ## File: frontend/src/pages/Public.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-1, REQ-2, REQ-9
 
-`HomePage`, `LoginPage`, `RegisterPage`, `RecoveryPage`, `TermsPage`, `PrivacyPage`, `GuidePage({ category, question })`.
+`HomePage`, `LoginPage`, `RegisterPage`, `RecoveryPage`, `TermsPage`, `PrivacyPage`, `GuidePage({ category, question })`. Do NOT wrap in `<Layout>` (`App.tsx` wraps all routes in `<Layout>`).
 
 ## File: frontend/src/pages/Results.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-3, REQ-4, REQ-8.1
 
-`ResultsPage({ fromCity, toCity, travelDate })` with filters, sorting, transfer plans and the quick-login dialog.
+`ResultsPage({ fromCity, toCity, travelDate })` with filters, sorting, transfer plans and the quick-login dialog. Do NOT wrap in `<Layout>`. Hide region `Travel dates` while any picker in `SearchForm` is open so date buttons never duplicate.
 
 ## File: frontend/src/pages/Booking.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-8
 
-`BookingPage({ trainId })` (loads train and passengers; renders after both loaded) and `PaymentPage({ orderId })`.
+`BookingPage({ trainId })` (loads train and passengers; renders after both loaded) and `PaymentPage({ orderId })`. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Center.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-5, REQ-6, REQ-7
 
-`CenterPage`, `OrdersPage({ tab })`, `InfoPage`, `SecurityPage`, `PasswordPage`, `MobilePage`, `PassengersPage`.
+`CenterPage`, `OrdersPage({ tab })`, `InfoPage`, `SecurityPage`, `PasswordPage`, `MobilePage`, `PassengersPage`. Wrap in `<CenterShell>`, NEVER `<Layout>` (`App.tsx` already wraps in `<Layout>`).
 
 ## File: frontend/src/App.tsx
 Depends on: frontend/src/store.tsx, frontend/src/components.tsx, frontend/src/pages/Public.tsx, frontend/src/pages/Results.tsx, frontend/src/pages/Booking.tsx, frontend/src/pages/Center.tsx

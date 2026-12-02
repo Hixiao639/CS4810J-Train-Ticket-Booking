@@ -107,49 +107,49 @@ All tables.
 Depends on: backend/src/schema.sql
 Covers: REQ-1, REQ-6
 
-`COOKIE = "ctrip_session"`, hashing helpers, `sessionToken(req)`, `currentUser(db, req)` → `{ id, name, email, mobile }`, `startSession(db, res, userId)`.
+`import type Database from "better-sqlite3"` (`db: Database.Database`); `COOKIE = "ctrip_session"`, hashing helpers, `sessionToken(req)`, `currentUser(db, req)` → `{ id, name, email, mobile }`, `startSession(db, res, userId)`.
 
 ## File: backend/src/seed.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: all
 
-The Seed section exactly, in one transaction.
+The Seed section exactly, in one transaction (`db: Database.Database`).
 
 ## File: backend/src/routes-account.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: REQ-1, REQ-6
 
-`registerAccountRoutes(app, db)`: session, codes, SMS login, registration, profile, password/phone/email change — with every message above.
+`registerAccountRoutes(app, db: Database.Database)`: session, codes, SMS login, registration, profile, password/phone/email change — with every message above.
 
 ## File: backend/src/routes-travel.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: REQ-2, REQ-3, REQ-4, REQ-7, REQ-8
 
-`registerTravelRoutes(app, db)`: flights, fares, orders (create/list/get/pay/cancel), status + history, vouchers.
+`registerTravelRoutes(app, db: Database.Database)`: flights, fares, orders (create/list/get/pay/cancel), status + history, vouchers.
 
 ## File: backend/src/routes-info.ts
 Depends on: backend/src/schema.sql, backend/src/auth.ts
 Covers: REQ-3.2, REQ-3.10, REQ-5
 
-`registerInfoRoutes(app, db)`: the four reusable record kinds through one table-driven implementation (list with q, create, update, batch delete), only the session user's rows.
+`registerInfoRoutes(app, db: Database.Database)`: the four reusable record kinds through one table-driven implementation (list with q, create, update, batch delete), only the session user's rows. Normalize Express `req.params.*` (`Array.isArray(p) ? p[0] : p`) so strict TS passes.
 
 ## File: backend/src/routes.ts
 Depends on: backend/src/routes-account.ts, backend/src/routes-travel.ts, backend/src/routes-info.ts
 Covers: all
 
-`registerRoutes(app, db)` calls the three.
+`registerRoutes(app, db: Database.Database)` calls the three.
 
 ## File: frontend/src/api.ts
 Depends on: -
 Covers: all
 
-Types and wrappers for every endpoint; `validResidentId(id)`; `beijingToday()`; `addDays(date, n)`.
+Types and wrappers over `http.ts` for every endpoint (returning `Promise<Result<T>>`); `validResidentId(id)`; `beijingToday()`; `addDays(date, n)`.
 
 ## File: frontend/src/store.tsx
 Depends on: frontend/src/api.ts
 Covers: all
 
-Context: `user`, `refreshUser`, `setUser`, `flash` + `setFlash` (shown once on the next page), `search` criteria `{ trip, origin, destination, date, returnDate, cabin, children }` + `setSearch`, `results: Flight[] | null`, `fares`, `runSearch(criteria)` (validates identical cities client-side too, calls the API, stores results and fares, navigates to `/flights` when not there; on 422 stores the error), `lists: Record<kind, Item[]>` + `prefetchLists()` + `setList(kind, items)`. Provider loads the session on mount.
+Export `AppProvider` and `useStore()`. Context: `user`, `refreshUser`, `setUser`, `flash` + `setFlash` (shown once on the next page), `search` criteria `{ trip, origin, destination, date, returnDate, cabin, children }` + `setSearch`, `results: Flight[] | null`, `fares`, `runSearch(criteria)` (validates identical cities client-side too, calls the API, stores results and fares, navigates to `/flights` when not there; on 422 stores the error), `lists: Record<kind, Item[]>` + `prefetchLists()` + `setList(kind, items)`. Provider loads the session on mount.
 
 ## File: frontend/src/components.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx
@@ -161,43 +161,43 @@ Covers: all
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-2
 
-`SearchForm({ results })` (city dialog, calendars, trip types; local open-state for dialogs; fields are controlled by the store's search criteria), `HomePage`, `ResultsPage` (date bar, monthly dialog, filters, sorting, fare expansion as local state; when `results` is null on mount, run the search from the store criteria).
+`SearchForm({ results, onCalendarOpenChange? })` (city dialog, calendars, trip types; local open-state for dialogs; fields are controlled by the store's search criteria), `HomePage`, `ResultsPage` (date bar, monthly dialog, filters, sorting, fare expansion as local state; when `results` is null on mount, run the search from the store criteria). Do NOT wrap in `<Layout>`. Render `Book` (inside `Economy fare`) and `Modify search` strictly as `<button type="button" onClick={() => navigate(...)}>` (NOT `<Link>`). Omit region `Date bar` whenever a departure/return calendar or `Monthly fares` dialog is open so date buttons never duplicate.
 
 ## File: frontend/src/pages/Booking.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-3
 
-`BookingPage({ flightId })` and `PaymentPage({ orderNumber })` per contract. The booking page loads the flight and, when logged in, the traveler list; contact mobile initialises from the user once.
+`BookingPage({ flightId })` and `PaymentPage({ orderNumber })` per contract. The booking page loads the flight and, when logged in, the traveler list; contact mobile initialises from the user once. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Account.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-1
 
-`LoginPage`, `RegisterPage` per contract.
+`LoginPage`, `RegisterPage` per contract. Do NOT wrap in `<Layout>`.
 
 ## File: frontend/src/pages/Orders.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-4
 
-`OrdersPage`, `OrderPage({ number })`.
+`OrdersPage`, `OrderPage({ number })`. Do NOT wrap in `<Layout>`. Render tabs `All orders`, `Pending payment`, `Not traveled`, `Pending review` inside `role="tablist"` with `<button type="button" role="tab" aria-selected={...}>`, and render `Pay now` and `View details` as `<button type="button" onClick={() => navigate(...)}>`.
 
 ## File: frontend/src/pages/Personal.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-5
 
-`PersonalPage` (calls `prefetchLists()` on mount), `ListPage({ kind })` (table-driven per kind), `AddressPage({ id })`.
+`PersonalPage` (calls `prefetchLists()` on mount), `ListPage({ kind })` (table-driven per kind), `AddressPage({ id })`. Wrap in `PersonalShell`, NEVER `<Layout>`.
 
 ## File: frontend/src/pages/Profile.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-6
 
-`ProfilePage`, `SecurityPage`, `SecurityChangePage({ kind })`.
+`ProfilePage`, `SecurityPage`, `SecurityChangePage({ kind })`. Wrap in `PersonalShell`, NEVER `<Layout>`.
 
 ## File: frontend/src/pages/Services.tsx
 Depends on: frontend/src/api.ts, frontend/src/store.tsx, frontend/src/components.tsx
 Covers: REQ-7, REQ-8, REQ-9
 
-`StatusPage`, `VouchersPage`, `AirportsPage({ directory })`, `AirportPage({ code })`.
+`StatusPage`, `VouchersPage`, `AirportsPage({ directory })`, `AirportPage({ code })`. Do NOT wrap in `<Layout>` (`App.tsx` wraps all routes in `<Layout>`). Tabs on `/vouchers` and `/airport/:code` use `role="tab"` + `aria-selected`.
 
 ## File: frontend/src/App.tsx
 Depends on: frontend/src/store.tsx, frontend/src/components.tsx, frontend/src/pages/Search.tsx, frontend/src/pages/Booking.tsx, frontend/src/pages/Account.tsx, frontend/src/pages/Orders.tsx, frontend/src/pages/Personal.tsx, frontend/src/pages/Profile.tsx, frontend/src/pages/Services.tsx
