@@ -1,13 +1,15 @@
 """Blueprint compiler: generate an application file by file from a per-task blueprint.
 
 Flow: match task → copy template → generate files (parallel, dependency order) →
-type-check repair → official acceptance tests repair → keep the best buildable version.
+bounded repair → production build and cold-start checks.
 """
 
 from __future__ import annotations
 
+from http.client import HTTPConnection, HTTPException
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -23,11 +25,25 @@ import yaml
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from blueprint.harness import (
+    TEMPLATE_OWNED,
+    UNIFIED_SYSTEM_RULES,
+    FatalProviderError,
+    apply_repair_reply,
+    autofix_generated_source,
+    build_generation_prompt,
+    build_repair_prompt,
+    classify_reasoning_tier,
+    extract_ts_contracts_batch,
+    normalize_failure_signature,
+    redact_secrets,
+    verify_blueprint_contracts,
+    verify_sqlite_and_sql,
+)
+
 ROOT = Path(__file__).resolve().parent
 TEMPLATE = ROOT / "template"
 TASKS = ROOT / "tasks"
-OFFICIAL = ROOT.parent / "input" / "official"
-TEMPLATE_OWNED = {"backend/src/server.ts", "frontend/src/main.tsx", "frontend/src/router.tsx", "frontend/src/http.ts"}
 
 
 def log(message: str) -> None:
@@ -167,60 +183,125 @@ def record_inputs(requirement_dir: Path, output: Path) -> None:
 
 # ---------------------------------------------------------------- model
 
+class IncompleteReply(ValueError):
+    """A model reply cannot be safely used as source code."""
+
+
 class Model:
     def __init__(self) -> None:
         load_dotenv(ROOT.parent / ".env", encoding="utf-8-sig")
         self.name = os.getenv("BLUEPRINT_MODEL") or os.getenv("MODEL") or "deepseek-flash"
         self.client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url=os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1",
-                             timeout=float(os.getenv("BLUEPRINT_CALL_TIMEOUT", "420")), max_retries=1)
+                             timeout=float(os.getenv("BLUEPRINT_CALL_TIMEOUT", "420")), max_retries=0)
         self.reasoning = os.getenv("BLUEPRINT_REASONING", "low")
         self.lock = threading.Lock()
-        self.usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        self.usage = {"calls": 0, "attempts": 0, "prompt_tokens": 0, "completion_tokens": 0,
+                      "total_tokens": 0, "cached_tokens": 0, "truncated": 0}
+        self.requests: list[dict] = []
+        self.consecutive_failures = 0
 
-    def ask(self, system: str, user: str) -> str:
+    def ask(
+        self,
+        system: str,
+        user: str,
+        *,
+        phase: str,
+        target: str,
+        compact: bool = False,
+        tier: str | None = None,
+    ) -> str:
         arguments = {"model": self.name, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                      "max_completion_tokens": int(os.getenv("MAX_OUTPUT_TOKENS", "32768"))}
-        if self.reasoning != "provider":
-            if self.name.lower().startswith("deepseek"):
-                arguments["extra_body"] = {"thinking": {"type": "disabled" if self.reasoning == "none" else "enabled"}}
-                if self.reasoning != "none":
-                    arguments["reasoning_effort"] = self.reasoning
-            elif self.reasoning != "none":
-                arguments["reasoning_effort"] = self.reasoning
-        for attempt in range(3):
+        deepseek = self.name.lower().startswith("deepseek")
+        if self.reasoning == "provider":
+            reasoning = "provider"
+        elif tier is None:
+            # Reserve the retry's completion budget for source if the first response exhausted it.
+            reasoning = "none" if compact and deepseek else self.reasoning
+        elif tier == "fast":
+            reasoning = "none"
+        elif tier == "deep":
+            reasoning = "medium"
+        else:
+            reasoning = self.reasoning
+        if reasoning != "provider":
+            if deepseek:
+                arguments["extra_body"] = {"thinking": {"type": "disabled" if reasoning == "none" else "enabled"}}
+                if reasoning != "none":
+                    arguments["reasoning_effort"] = reasoning
+            elif reasoning != "none":
+                arguments["reasoning_effort"] = reasoning
+        start = time.monotonic()
+        for attempt in range(2):
+            with self.lock:
+                self.usage["attempts"] += 1
             try:
                 response = self.client.chat.completions.create(**arguments)
                 break
-            except Exception as error:  # noqa: BLE001 - provider errors vary; retry then surface
+            except Exception as error:
+                status_code = getattr(error, "status_code", None)
+                if status_code in {401, 403, 404}:
+                    with self.lock:
+                        self.requests.append(dict(phase=phase, target=target, attempts=attempt + 1,
+                                                  seconds=round(time.monotonic() - start, 3),
+                                                  status_code=status_code,
+                                                  error=type(error).__name__))
+                    raise FatalProviderError(
+                        f"Provider rejected model {self.name} ({status_code}): {redact_secrets(str(error))[:240]}"
+                    ) from error
+                if attempt:
+                    with self.lock:
+                        failures = getattr(self, "consecutive_failures", 0) + 1
+                        self.consecutive_failures = failures
+                        no_success_yet = self.usage.get("calls", 0) == 0
+                        self.requests.append(dict(phase=phase, target=target, attempts=attempt + 1,
+                                                  seconds=round(time.monotonic() - start, 3),
+                                                  error=type(error).__name__))
+                    if no_success_yet and failures >= 3:
+                        raise FatalProviderError(
+                            f"Provider failed {failures} consecutive requests before any success: {redact_secrets(str(error))[:240]}"
+                        ) from error
+                    raise
                 if "reasoning" in str(error).lower() or "thinking" in str(error).lower():
                     arguments.pop("reasoning_effort", None)
                     arguments.pop("extra_body", None)
-                if attempt == 2:
-                    raise
-                time.sleep(5 * (attempt + 1))
+                time.sleep(2)
         usage = response.usage.model_dump() if response.usage else {}
+        choice = response.choices[0]
+        counts = {key: int(usage.get(key) or 0) for key in ("prompt_tokens", "completion_tokens", "total_tokens")}
+        counts["cached_tokens"] = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+        counts["truncated"] = int(choice.finish_reason == "length")
         with self.lock:
+            self.consecutive_failures = 0
             self.usage["calls"] += 1
-            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
-                self.usage[key] += int(usage.get(key) or 0)
-        return response.choices[0].message.content or ""
+            for key, value in counts.items():
+                self.usage[key] += value
+            self.requests.append(dict(phase=phase, target=target, attempts=attempt + 1,
+                                      seconds=round(time.monotonic() - start, 3),
+                                      finish_reason=choice.finish_reason, reasoning=reasoning,
+                                      tier=tier or ("fast" if compact else "default"),
+                                      completion_limit=arguments["max_completion_tokens"], **counts))
+        if choice.finish_reason == "length":
+            raise IncompleteReply("model reached the completion limit")
+        content = choice.message.content or ""
+        if not content.strip():
+            raise IncompleteReply("model returned no source text")
+        return content
 
 
-FILE_RULES = """You write one source file of a web application exactly as specified by a blueprint.
-Output only the complete file content inside a single fenced code block. No explanation.
-Follow the blueprint's names, ARIA roles, accessible names, routes and API shapes exactly; they are tested verbatim.
-TypeScript is strict; import local modules with relative paths (backend imports end in .js, frontend imports have no extension).
-Do not invent dependencies beyond react, react-dom, express, better-sqlite3 and Node built-ins."""
-
-REPAIR_RULES = """You fix files of a web application so that it passes its acceptance tests and type checks.
-The blueprint is the specification. Change only what the failures require.
-Reply with one or more blocks, each starting with a line `=== FILE: <relative path> ===` followed by the complete new file content in a fenced code block.
-Only output files that change. Never edit template-owned files: """ + ", ".join(sorted(TEMPLATE_OWNED)) + "."
+FILE_RULES = UNIFIED_SYSTEM_RULES
+REPAIR_RULES = UNIFIED_SYSTEM_RULES
 
 
 def extract_code(text: str) -> str:
-    blocks = re.findall(r"```[\w.+-]*\n(.*?)```", text, flags=re.S)
-    return (max(blocks, key=len) if blocks else text).rstrip() + "\n"
+    text = text.strip()
+    fenced = re.fullmatch(r"```[\w.+-]*\r?\n(.*?)^```[ \t]*$", text, flags=re.S | re.M)
+    if re.search(r"(?m)^```", text) and (not fenced or re.search(r"(?m)^```", fenced[1])):
+        raise IncompleteReply("expected one complete source fence")
+    content = (fenced[1] if fenced else text).rstrip()
+    if not content.strip():
+        raise IncompleteReply("source is empty")
+    return content + "\n"
 
 
 def extract_files(text: str) -> dict[str, str]:
@@ -231,17 +312,94 @@ def extract_files(text: str) -> dict[str, str]:
     for index, header in enumerate(headers):
         end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
         body = text[header.end():end].strip("\n")
-        fenced = re.match(r"```[\w.+-]*\n(.*?)\n?```\s*$", body, flags=re.S)
-        if fenced:
-            body = fenced.group(1)
-        elif body.startswith("```"):
-            continue  # opened a fence but never closed it: the reply was cut off
         if body.strip():
-            files[header.group(1).strip().removeprefix("./")] = body.rstrip() + "\n"
+            try:
+                files[header.group(1).strip().removeprefix("./")] = extract_code(body)
+            except IncompleteReply:
+                continue
     return files
 
 
+def repair_targets(
+    blueprint: Blueprint,
+    errors: str,
+    problem: str,
+    stubs: set[str],
+    extra_diagnostics: dict[str, list[str]] | None = None,
+) -> dict[str, str]:
+    """Route missing imports to the provider before trying to rewrite the consumer."""
+    editable = {section.path: section for section in blueprint.sections if section.path not in TEMPLATE_OWNED}
+    diagnostics = {path: [f"Generation failed for {path}. Implement the complete blueprint section."]
+                   for path in editable if path in stubs}
+    if extra_diagnostics:
+        for path, items in extra_diagnostics.items():
+            if path in editable and items:
+                diagnostics.setdefault(path, []).extend(items)
+    for line in errors.splitlines():
+        match = re.match(r"((?:backend|frontend)/\S+)\(\d+,\d+\): error TS(\d+):", line)
+        if not match:
+            continue
+        path, code = match.groups()
+        if code in {"1192", "2305", "2307", "2459", "2614", "2724", "2792"}:
+            module = re.search(r"[Mm]odule ['\"]{1,2}(\.[^'\"]+)['\"]", line)
+            if module:
+                base = posixpath.normpath(posixpath.join(posixpath.dirname(path), module[1])).removesuffix(".js")
+                provider = next((name for name in (base, base + ".ts", base + ".tsx", base + "/index.ts", base + "/index.tsx")
+                                 if name in editable), None)
+                if provider:
+                    path = provider
+        if path in editable:
+            diagnostics.setdefault(path, []).append(line)
+    blockers: list[str] = []
+    rollup_providers = [f"frontend/{provider}" for provider in re.findall(r'not exported by "(src/[^"\n]+)"', problem)]
+    for path in rollup_providers:
+        if path in editable:
+            blockers.append(path)
+            diagnostics.setdefault(path, []).append(problem.split("\nfile:", 1)[0].strip())
+    if not blockers:
+        for path in dict.fromkeys(re.findall(r"(?:backend|frontend)/src/[\w/.-]+", problem)):
+            if path in editable:
+                blockers.append(path)
+                diagnostics.setdefault(path, []).append(problem)
+
+    ordered: dict[str, str] = {}
+    visiting: set[str] = set()
+
+    def visit(path: str) -> None:
+        if path in ordered or path in visiting:
+            return
+        visiting.add(path)
+        for dependency in editable[path].depends:
+            if dependency in diagnostics:
+                visit(dependency)
+        ordered[path] = "\n".join(dict.fromkeys(diagnostics[path]))
+        visiting.remove(path)
+
+    for path in dict.fromkeys([*blockers, *diagnostics]):
+        visit(path)
+    return ordered
+
+
 # ---------------------------------------------------------------- workspace
+
+TS_PARSE_CHECK = """
+const ts = require('typescript');
+const fs = require('node:fs');
+for (const [path, content] of Object.entries(JSON.parse(fs.readFileSync(0, 'utf8')))) {
+  const source = ts.createSourceFile(path, content, ts.ScriptTarget.Latest, true);
+  if (source.parseDiagnostics.length) console.log(path);
+}
+"""
+
+
+def invalid_typescript(output: Path, changes: dict[str, str]) -> set[str]:
+    sources = {path: content for path, content in changes.items() if path.endswith((".ts", ".tsx"))}
+    if not sources or not (output / "node_modules/typescript").is_dir():
+        return set()
+    result = subprocess.run(["node", "-e", TS_PARSE_CHECK], cwd=output, input=json.dumps(sources),
+                            capture_output=True, text=True, timeout=30, check=True)
+    return set(result.stdout.splitlines())
+
 
 def run(command: list[str], cwd: Path, timeout: int = 1800, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})})
@@ -260,29 +418,76 @@ class Compiler:
         self.report["stages"].append({"stage": name, "time": time.time(), **data})
 
     # -- generation -------------------------------------------------------
-    def generate(self, blueprint: Blueprint) -> None:
-        done: dict[str, str] = {}
-        pending = {section.path: section for section in blueprint.sections}
+    def _await_install(self) -> None:
+        pending_installer = getattr(self, "_pending_installer", None)
+        if pending_installer is None:
+            return
+        self._pending_installer = None
+        installer, install_errors = pending_installer
+        installer.join()
+        if install_errors:
+            raise install_errors[0]
+
+    def generate(self, blueprint: Blueprint, *, initial_done: dict[str, str] | None = None) -> None:
+        done: dict[str, str] = dict(initial_done or {})
+        contracts: dict[str, str] = {}
+        pending = {section.path: section for section in blueprint.sections if section.path not in done}
         workers = int(os.getenv("BLUEPRINT_WORKERS", "6"))
+        if not done and len(pending) > 1:
+            ready_initial = [
+                section
+                for section in pending.values()
+                if all(dep in done or dep in TEMPLATE_OWNED for dep in section.depends)
+            ]
+            if ready_initial:
+                warmup = next((s for s in ready_initial if s.path.endswith(".sql")), ready_initial[0])
+                done[warmup.path] = self.write_file(blueprint, warmup, done, contracts=contracts)
+                pending.pop(warmup.path)
+                self.stage("cache-warmup", file=warmup.path)
+        # Ensure concurrent npm install completes before parallel TS waves and AST extraction run.
+        self._await_install()
+        if done:
+            contracts.update(extract_ts_contracts_batch(self.output, done))
         while pending:
             ready = [section for section in pending.values() if all(dep in done or dep in TEMPLATE_OWNED for dep in section.depends)]
             if not ready:
                 raise RuntimeError(f"Blueprint dependency cycle: {sorted(pending)}")
             with ThreadPoolExecutor(max_workers=workers) as pool:
-                results = dict(zip([s.path for s in ready], pool.map(lambda s: self.write_file(blueprint, s, done), ready)))
+                results = dict(
+                    zip(
+                        [s.path for s in ready],
+                        pool.map(lambda s: self.write_file(blueprint, s, done, contracts=contracts), ready),
+                    )
+                )
             for path, content in results.items():
                 done[path] = content
                 pending.pop(path)
+            contracts.update(extract_ts_contracts_batch(self.output, results))
             self.stage("generated", files=sorted(results))
 
-    def write_file(self, blueprint: Blueprint, section: Section, done: dict[str, str]) -> str:
-        """One failed model call must not abort the run: retry once, then leave an empty stub that the
-        type-check repair round can fill in."""
-        for attempt in range(2):
+    def write_file(
+        self,
+        blueprint: Blueprint,
+        section: Section,
+        done: dict[str, str],
+        *,
+        contracts: dict[str, str] | None = None,
+    ) -> str:
+        """A failed file generation leaves a stub for bounded repair."""
+        try:
+            return self.write_file_once(blueprint, section, done, contracts=contracts)
+        except FatalProviderError:
+            raise
+        except IncompleteReply as error:
+            self.stage("generation-retry", file=section.path, reason=str(error))
             try:
-                return self.write_file_once(blueprint, section, done)
-            except Exception as error:  # noqa: BLE001 - provider errors vary
-                log(f"generation of {section.path} failed (attempt {attempt + 1}): {error!r}")
+                return self.write_file_once(blueprint, section, done, compact=True, contracts=contracts)
+            except FatalProviderError:
+                raise
+            except Exception as retry_error:
+                log(f"generation retry for {section.path} failed: {retry_error!r}")
+        except Exception as error:
+            log(f"generation of {section.path} failed: {error!r}")
         target = self.output / section.path
         target.parent.mkdir(parents=True, exist_ok=True)
         stub = "export {};\n" if section.path.endswith((".ts", ".tsx")) else ""
@@ -290,102 +495,138 @@ class Compiler:
         self.stage("generation-stub", file=section.path)
         return stub
 
-    def write_file_once(self, blueprint: Blueprint, section: Section, done: dict[str, str]) -> str:
-        dependencies = "\n\n".join(f"--- {dep} ---\n{done[dep]}" for dep in section.depends if dep in done)
-        user = (f"# Application blueprint (shared context)\n{blueprint.shared}\n\n# File to write: {section.path}\n{section.body}\n\n"
-                f"# Already written files this file depends on\n{dependencies or '(none)'}\n\nWrite {section.path} now.")
-        content = extract_code(self.model.ask(FILE_RULES, user))
+    def write_file_once(
+        self,
+        blueprint: Blueprint,
+        section: Section,
+        done: dict[str, str],
+        *,
+        compact: bool = False,
+        contracts: dict[str, str] | None = None,
+    ) -> str:
+        sections = {item.path: item for item in blueprint.sections}
+        known_paths = set(sections) | TEMPLATE_OWNED
+        dependencies = []
+        for path in section.depends:
+            if path not in done:
+                continue
+            raw = done[path]
+            if path.endswith((".ts", ".tsx")):
+                if not raw.strip() or raw == "export {};\n":
+                    dep_view = sections[path].body
+                else:
+                    contract = (contracts or {}).get(path)
+                    if contract is None:
+                        contract = extract_ts_contracts_batch(self.output, {path: raw}).get(path, "")
+                    dep_view = (
+                        f"{sections[path].body}\n\nExported contracts:\n{contract[:4000]}"
+                        if contract.strip()
+                        else sections[path].body
+                    )
+            else:
+                dep_view = raw if raw.strip() else sections[path].body
+            dependencies.append(f"--- {path} ---\n{dep_view}")
+        system, user = build_generation_prompt(
+            blueprint.shared, section.path, section.body, dependencies, compact=compact
+        )
+        tier = classify_reasoning_tier(section.path, section.body, phase="generation", compact=compact)
+        content = extract_code(
+            self.model.ask(system, user, phase="generation", target=section.path, compact=compact, tier=tier)
+        )
+        content = autofix_generated_source(section.path, content, known_paths)
+        if invalid_typescript(self.output, {section.path: content}):
+            raise IncompleteReply("typescript syntax error")
         target = self.output / section.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
         return content
 
     # -- checks -----------------------------------------------------------
+    def _run_install_into(self, errors: list[Exception]) -> None:
+        try:
+            self.install()
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+
     def install(self) -> None:
         result = run(["npm", "install", "--include=dev", "--no-audit", "--no-fund"], self.output, timeout=1800)
         if result.returncode:
             raise RuntimeError("npm install failed:\n" + result.stderr[-3000:])
-        browsers = run(["node", "node_modules/@playwright/test/cli.js", "install", "chromium"], self.output, timeout=1800)
-        self.stage("install", playwright=browsers.returncode)
+        self.stage("install")
 
     def typecheck(self) -> str:
         errors = []
         for part in ("backend", "frontend"):
-            result = run(["node", "../node_modules/typescript/bin/tsc", "--noEmit", "-p", "tsconfig.json"], self.output / part, timeout=600)
+            result = run(["node", "../node_modules/typescript/bin/tsc", "--noEmit", "--pretty", "false", "-p", "tsconfig.json"], self.output / part, timeout=600)
             if result.returncode:
-                errors.append(re.sub(r"^", f"{part}/", (result.stdout + result.stderr).strip(), flags=re.M))
+                output = (result.stdout + result.stderr).strip()
+                errors.append(re.sub(r"(?m)^src/", f"{part}/src/", output) or f"{part}: typecheck exited {result.returncode}")
         return "\n".join(errors)
 
-    def official_tests(self, max_failures: int = 0) -> tuple[int, int, list[dict]]:
-        task = f"arc-bench-web--{self.task_dir.name}"
-        suite = OFFICIAL / f"{task}.tests.json"
-        if not suite.is_file():
-            return 0, 0, []
-        sys.path.insert(0, str(ROOT.parent / "scripts"))
-        import run_official_tests as official  # noqa: PLC0415
-        payload = json.loads(suite.read_text(encoding="utf-8"))
-        # Judge the app the way the platform does: built and served by `npm start`, 10 s per test.
-        build = run(["npm", "run", "build"], self.output, timeout=1800)
-        official.install(self.output, payload, platform=build.returncode == 0)
-        report_path = self.output / "test-results/official/report.json"
-        report_path.unlink(missing_ok=True)
-        extra = [f"--max-failures={max_failures}"] if max_failures > 0 else []
-        run(["node", official.RUNNER, *extra], self.output, timeout=3600)
-        if not report_path.is_file():
-            return 0, 0, [{"title": "test runner", "error": "No report produced (application failed to start?)"}]
-        report = json.loads(report_path.read_text(encoding="utf-8"))
-        if not report.get("suites"):
-            return 0, 0, [{"title": "application start", "error": self.startup_error()}]
-        failures, passed, total = [], 0, 0
+    def _probe_backend(self, *, check_frontend: bool) -> tuple[int, str, str]:
+        with tempfile.TemporaryDirectory() as directory:
+            scratch = Path(directory)
+            env = {**os.environ, "PORT": "0", "DATABASE_URL": str(scratch / "app.db")}
+            with (scratch / "startup.log").open("w+") as output:
+                with subprocess.Popen(["node", "dist/server.js"], cwd=self.output / "backend",
+                                      env=env, stdout=output, stderr=subprocess.STDOUT) as server:
+                    try:
+                        deadline = time.monotonic() + float(os.getenv("BLUEPRINT_START_TIMEOUT", "15"))
+                        while time.monotonic() < deadline and server.poll() is None:
+                            logs = (scratch / "startup.log").read_text(errors="replace")
+                            listening = re.search(r"Application listening at http://localhost:(\d+)", logs)
+                            if not listening:
+                                time.sleep(0.1)
+                                continue
+                            connection = HTTPConnection("127.0.0.1", int(listening[1]), timeout=2)
+                            try:
+                                connection.request("GET", "/api/health")
+                                health = connection.getresponse()
+                                if health.status != 200 or json.loads(health.read()).get("status") != "ok":
+                                    return 1, "health-failed", "GET /api/health did not return status ok."
+                                if check_frontend:
+                                    connection.request("GET", "/")
+                                    page = connection.getresponse()
+                                    if page.status != 200 or "text/html" not in page.getheader("Content-Type", ""):
+                                        return 2, "frontend-failed", "GET / did not serve the production HTML."
+                                if "Seeding failed;" in logs:
+                                    logs = re.sub(r"backend/dist/([\w/-]+)\.js", r"backend/src/\1.ts", logs)
+                                    return 2, "seed-failed", logs[-8000:]
+                                return 3, "ready", ""
+                            except (OSError, HTTPException, ValueError, AttributeError) as error:
+                                return 1, "health-failed", str(error)
+                            finally:
+                                connection.close()
+                        logs = (scratch / "startup.log").read_text(errors="replace")
+                        logs = re.sub(r"backend/dist/([\w/-]+)\.js", r"backend/src/\1.ts", logs)
+                        status = "startup-timeout" if server.poll() is None else "startup-failed"
+                        return 1, status, logs[-8000:] or status
+                    finally:
+                        if server.poll() is None:
+                            server.terminate()
+                            try:
+                                server.wait(timeout=3)
+                            except subprocess.TimeoutExpired:
+                                server.kill()
 
-        def visit(suite_node, file=""):
-            nonlocal passed, total
-            for spec in suite_node.get("specs", []):
-                total += 1
-                result = spec["tests"][0]["results"][-1] if spec.get("tests") and spec["tests"][0].get("results") else {}
-                if result.get("status") == "passed":
-                    passed += 1
-                else:
-                    message = "\n".join(error.get("message", "") for error in result.get("errors", []))
-                    failures.append({"file": spec.get("file") or file, "title": spec.get("title"), "error": re.sub(r"\x1b\[[0-9;]*m", "", message)[:2500]})
-            for child in suite_node.get("suites", []):
-                visit(child, child.get("file", file))
-        for node in report.get("suites", []):
-            visit(node, node.get("file", ""))
-        return passed, total, failures
-
-    def startup_error(self) -> str:
-        """Start the built backend on a scratch database and report why it does not stay up.
-        Stack traces point at dist/*.js; name the source files so the repair sees them."""
-        with tempfile.TemporaryDirectory() as scratch:
-            env = {**os.environ, "PORT": "39517", "DATABASE_URL": str(Path(scratch) / "app.db")}
-            try:
-                result = subprocess.run(["node", "dist/server.js"], cwd=self.output / "backend", env=env, capture_output=True, text=True, timeout=10)
-                output = result.stdout + result.stderr
-            except subprocess.TimeoutExpired as running:
-                output = (running.stdout or b"").decode() if isinstance(running.stdout, bytes) else (running.stdout or "")
-                output += "\n(the server kept running for 10 s; the test runner could not reach /api/health or the frontend)"
-        output = re.sub(r"[\w/.-]*backend/dist/([\w/-]+)\.js", r"backend/src/\1.ts", output)
-        log(f"application start problem:\n{output[-3000:]}")
-        return "The application did not start, so no acceptance test could run.\n" + output[-6000:]
-
-    def failure_context(self, failures: list[dict]) -> str:
-        tests = {entry["path"]: entry["content"] for entry in json.loads((OFFICIAL / f"arc-bench-web--{self.task_dir.name}.tests.json").read_text())["files"]}
-        files = sorted({failure["file"].split("/")[-1] for failure in failures if failure.get("file")})
-        snapshots = []
-        for directory in sorted((self.output / "test-results/official").glob("*/")):
-            context = directory / "error-context.md"
-            if context.is_file():
-                snapshot = re.search(r"```yaml\n(.*?)```", context.read_text(encoding="utf-8"), flags=re.S)
-                if snapshot:
-                    snapshots.append(f"--- page snapshot at failure: {directory.name} ---\n{snapshot.group(1)[:4000]}")
-        parts = [f"--- test file {name} ---\n{tests.get(name, '')}" for name in files]
-        # Shared helpers live in helpers.ts, support/*.ts or fixtures/*.ts depending on the task.
-        for name, content in tests.items():
-            if not name.endswith(".spec.ts"):
-                parts.append(f"--- {name} ---\n{content[:12000]}")
-        parts.append("--- failures ---\n" + "\n\n".join(f"{f['title']}\n{f['error']}" for f in failures))
-        return "\n\n".join(parts + snapshots[:6])
+    def check_candidate(self) -> tuple[int, str, str]:
+        """Rank buildable, bootable, and smoke-checked candidates with decoupled workspaces."""
+        backend_build = run(["npm", "run", "build", "-w", "@arc/backend"], self.output, timeout=1800)
+        frontend_build = run(["npm", "run", "build", "-w", "@arc/frontend"], self.output, timeout=1800)
+        backend_ok = backend_build.returncode == 0
+        frontend_ok = frontend_build.returncode == 0
+        if not backend_ok or not frontend_ok:
+            parts: list[str] = []
+            if not backend_ok:
+                parts.append((backend_build.stdout + backend_build.stderr).strip())
+            if not frontend_ok:
+                parts.append((frontend_build.stdout + frontend_build.stderr).strip())
+            if backend_ok and (self.output / "backend/dist/server.js").is_file():
+                _, probe_status, probe_problem = self._probe_backend(check_frontend=False)
+                if probe_status != "ready" and probe_problem:
+                    parts.append(f"Backend {probe_status}:\n{probe_problem}")
+            return 0, "build-failed", "\n\n".join(filter(None, parts))[-12000:]
+        return self._probe_backend(check_frontend=True)
 
     # -- repair -----------------------------------------------------------
     def source_files(self, blueprint: Blueprint) -> dict[str, str]:
@@ -409,33 +650,112 @@ class Compiler:
         chosen.update(path for path in ("frontend/src/App.tsx", "frontend/src/api.ts", "backend/src/seed.ts") if any(s.path == path for s in blueprint.sections))
         return [section for section in blueprint.sections if section.path in chosen]
 
-    def repair(self, blueprint: Blueprint, problem: str, only: str | None = None) -> list[str]:
+    def repair(
+        self,
+        blueprint: Blueprint,
+        problem: str,
+        only: str | None = None,
+        *,
+        stubs: set[str] | None = None,
+        tier: str | None = None,
+        force_full_file: bool = False,
+    ) -> list[str]:
         try:
-            return self.repair_once(blueprint, problem, only)
+            return self.repair_once(
+                blueprint,
+                problem,
+                only,
+                stubs=stubs,
+                tier=tier,
+                force_full_file=force_full_file,
+            )
+        except FatalProviderError:
+            raise
         except Exception as error:  # noqa: BLE001 - a failed repair keeps the current files
             log(f"repair failed: {error!r}")
             return []
 
-    def repair_once(self, blueprint: Blueprint, problem: str, only: str | None = None) -> list[str]:
-        sections = self.relevant(blueprint, problem)
-        if only:
-            # One editable file keeps the reply far below the output limit; its dependencies stay as context.
-            target = next((s for s in blueprint.sections if s.path == only), None)
-            sections = [s for s in blueprint.sections if target and (s.path == only or s.path in target.depends)]
-        sources = {path: content for path, content in self.source_files(blueprint).items() if path in {s.path for s in sections}}
-        budget = int(os.getenv("BLUEPRINT_PROMPT_CHARS", "240000"))
-        spec = "\n\n".join(f"## {s.path}\n{s.body}" for s in sections)
-        files = "\n\n".join(f"=== {path} ===\n{content}" for path, content in sources.items())
-        room = max(20000, budget - len(blueprint.shared) - len(spec) - len(files))
-        editable = f"Only {only} may be changed; the other files are read-only context.\n" if only else ""
-        user = (f"# Blueprint\n{blueprint.shared}\n\n{spec}\n\n# Current files\n{files}\n\n# Problems to fix\n{editable}{problem[:room]}")
-        for attempt in range(2):
-            reply = self.model.ask(REPAIR_RULES, user if attempt == 0 else user + "\n\nReply ONLY with `=== FILE: <path> ===` blocks, each followed by the full file in a fenced code block.")
-            changes = {path: content for path, content in extract_files(reply).items()
-                       if path in sources and path not in TEMPLATE_OWNED and (only is None or path == only)}
-            if changes:
-                break
-            log(f"repair reply had no usable file block ({len(reply)} chars): {reply[:300]!r} … {reply[-300:]!r}")
+    def repair_once(
+        self,
+        blueprint: Blueprint,
+        problem: str,
+        only: str | None = None,
+        *,
+        stubs: set[str] | None = None,
+        tier: str | None = None,
+        force_full_file: bool = False,
+    ) -> list[str]:
+        sections = [section for section in blueprint.sections if section.path == only] if only else self.relevant(blueprint, problem)
+        if not only:
+            # Prefer files mentioned in diagnostics. Otherwise allow a small, bounded batch.
+            sections = sorted(sections, key=lambda section: section.path not in problem)[:3]
+        sources = self.source_files(blueprint)
+        editable_candidates = [
+            (section.path, section.body, sources[section.path])
+            for section in sections
+            if section.path in sources and (not only or section.path == only) and section.path not in TEMPLATE_OWNED
+        ]
+        section_map = {item.path: item for item in blueprint.sections}
+        known_paths = set(section_map) | TEMPLATE_OWNED
+        editable_depends = {path: section_map[path].depends for path, _, _ in editable_candidates if path in section_map}
+        needed_deps = {
+            path
+            for deps in editable_depends.values()
+            for path in deps
+            if path in sources
+        }
+        extracted_ts = extract_ts_contracts_batch(
+            self.output,
+            {path: sources[path] for path in needed_deps if path.endswith((".ts", ".tsx"))},
+        )
+        dep_contracts: dict[str, str] = {}
+        for path in sorted(needed_deps):
+            dependency = section_map.get(path)
+            if path.endswith((".ts", ".tsx")):
+                contract = extracted_ts.get(path, "").strip()
+                if contract and contract != "export {};":
+                    dep_contracts[path] = (
+                        f"{contract}\n\n{dependency.body[:1500]}"
+                        if dependency and dependency.body.strip()
+                        else contract
+                    )
+                else:
+                    dep_contracts[path] = dependency.body[:2000] if dependency else ""
+            else:
+                dep_contracts[path] = sources[path][:4000]
+
+        stub_set = stubs or set()
+        use_patch = (
+            not force_full_file
+            and bool(editable_candidates)
+            and all(
+                path not in stub_set
+                and content.strip() not in {"", "export {};"}
+                and len(content.splitlines()) > 60
+                for path, _, content in editable_candidates
+            )
+        )
+        prompt_chars = int(os.getenv("BLUEPRINT_PROMPT_CHARS", "90000"))
+        system, user, editable = build_repair_prompt(
+            blueprint.shared,
+            problem,
+            editable_candidates,
+            dep_contracts,
+            editable_depends,
+            prompt_chars=prompt_chars,
+            use_patch=use_patch,
+        )
+        if not editable:
+            self.stage("repair-stopped", reason="no-editable-file-fits-prompt")
+            return []
+        effective_tier = tier or classify_reasoning_tier(only or "batch", "", phase="repair")
+        reply = self.model.ask(system, user, phase="repair", target=",".join(editable), tier=effective_tier)
+        changes, rejections = apply_repair_reply(reply, editable, known_paths)
+        for reason in rejections:
+            self.stage("repair-patch-rejected", reason=reason)
+        for path in invalid_typescript(self.output, changes):
+            self.stage("repair-rejected", file=path, reason="typescript-syntax")
+            changes.pop(path, None)
         for path, content in changes.items():
             (self.output / path).write_text(content, encoding="utf-8")
         return sorted(changes)
@@ -460,65 +780,150 @@ class Compiler:
             log(f"input recording failed: {error}")
         set_aside_existing(self.output)
         shutil.copytree(TEMPLATE, self.output, dirs_exist_ok=True)
+        install_errors: list[Exception] = []
+        installer = threading.Thread(
+            target=lambda: self._run_install_into(install_errors),
+            daemon=True,
+        )
+        self._pending_installer = (installer, install_errors)
+        installer.start()
         self.generate(blueprint)
-        self.install()
+        self._await_install()
 
-        for attempt in range(int(os.getenv("BLUEPRINT_TYPE_ROUNDS", "3"))):
+        best_rank = -1
+        best_quality = (-1, 0, 0, 0)
+        best_status = "unchecked"
+        best = self.snapshot(blueprint)
+        seen: set[tuple[str, tuple[tuple[str, str], ...], int]] = set()
+        target_attempts: dict[tuple[str, str], int] = {}
+        target_last_changed: dict[tuple[str, str], bool] = {}
+        rounds = max(0, int(os.getenv("BLUEPRINT_TYPE_ROUNDS", "3")))
+        repair_budget = max(0, int(os.getenv("BLUEPRINT_REPAIR_CALLS", "24")))
+        stubs = {stage["file"] for stage in self.report["stages"] if stage["stage"] == "generation-stub"}
+        for attempt in range(rounds + 1):
             errors = self.typecheck()
-            self.stage("typecheck", round=attempt, ok=not errors)
-            if not errors:
+            rank, status, problem = self.check_candidate()
+            current = self.snapshot(blueprint)
+            sqlite_diags = verify_sqlite_and_sql(self.output)
+            contract_diags = verify_blueprint_contracts(blueprint, current)
+            extra_diags: dict[str, list[str]] = {}
+            for source_diags in (sqlite_diags, contract_diags):
+                for path, items in source_diags.items():
+                    extra_diags.setdefault(path, []).extend(items)
+            extra_count = sum(len(items) for items in extra_diags.values())
+            extra_text = "\n".join(msg for items in extra_diags.values() for msg in items)
+            self.stage(
+                "candidate",
+                round=attempt,
+                status=status,
+                typecheck_ok=not errors,
+                sqlite_issues=sum(len(v) for v in sqlite_diags.values()),
+                contract_issues=sum(len(v) for v in contract_diags.values()),
+                diagnostic=problem[:2500],
+                typecheck_diagnostic=errors[:8000],
+            )
+            quality = (rank, -len(errors.splitlines()), -extra_count, -len(stubs))
+            if quality >= best_quality:
+                best_quality = quality
+                best_rank, best_status, best = rank, status, current
+            if (
+                rank < best_rank
+                or (status == "ready" and not errors and not extra_count and not stubs)
+                or attempt == rounds
+                or not repair_budget
+            ):
                 break
-            print(f"[typecheck errors]\n{errors[:6000]}", flush=True)
-            by_file: dict[str, list[str]] = {}
-            for line in errors.splitlines():
-                found = re.match(r"((?:backend|frontend)/src/[^(:]+)\(", line)
-                if found:
-                    by_file.setdefault(found.group(1), []).append(line)
-            known = {s.path for s in blueprint.sections}
-            targets = {path: lines for path, lines in by_file.items() if path in known}
-            if not targets:
-                self.stage("type-repair", files=self.repair(blueprint, "TypeScript errors:\n" + errors[:20000]))
-                continue
-            with ThreadPoolExecutor(max_workers=int(os.getenv("BLUEPRINT_WORKERS", "6"))) as pool:
-                results = list(pool.map(lambda item: self.repair(blueprint, f"TypeScript errors in {item[0]}:\n" + "\n".join(item[1])[:12000], only=item[0]), targets.items()))
-            self.stage("type-repair", files=sorted({path for changed in results for path in changed}))
-
-        best = (-1, self.snapshot(blueprint))
-        best_failures: list[dict] = []
-        suite_size = 0
-        for attempt in range(int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")) + 1):
-            # Type errors no longer block testing: vite and tsc still emit, so the app can run and
-            # earn tests; a failing build is reported by official_tests as zero passes.
-            # Once a round has more failures than the best round it cannot win, so it stops early
-            # (a broken repair once cost 13 minutes of 10 s timeouts).
-            limit = suite_size - best[0] + 1 if best[0] >= 0 and suite_size else 0
-            passed, total, failures = self.official_tests(max_failures=limit)
-            suite_size = max(suite_size, total)
-            self.stage("tests", round=attempt, passed=passed, total=total)
-            if passed > best[0]:
-                best = (passed, self.snapshot(blueprint))
-                best_failures = failures
-            elif passed < best[0]:
-                # Repair the best version again from its own failures, not the broken round's.
-                self.restore(best[1])
-                failures = best_failures
-            if not failures or attempt == int(os.getenv("BLUEPRINT_TEST_ROUNDS", "4")):
+            diagnostic = "\n".join(filter(None, (errors, problem, extra_text)))
+            targets = repair_targets(blueprint, errors, problem, stubs, extra_diagnostics=extra_diags)
+            if status == "seed-failed" and "backend/src/seed.ts" in current:
+                targets.setdefault("backend/src/seed.ts", problem)
+            planned_items = list((targets or {None: diagnostic}).items())
+            max_prior = max(
+                (
+                    target_attempts.get((t or "__batch__", normalize_failure_signature(ev)), 0)
+                    for t, ev in planned_items
+                ),
+                default=0,
+            )
+            signature = (
+                normalize_failure_signature(diagnostic),
+                tuple(sorted(current.items())),
+                min(max_prior, 2),
+            )
+            if signature in seen:
+                self.stage("repair-stopped", reason="repeated-candidate")
                 break
-            context = self.failure_context(failures[:10])
-            self.stage("test-repair", files=self.repair(blueprint, f"{len(failures)} acceptance tests fail. Fix the causes.\n" + context[:60000]))
-        self.restore(best[1])
-
-        build = run(["npm", "run", "build"], self.output, timeout=1800)
-        self.stage("build", ok=build.returncode == 0, passed=best[0])
-        for leftover in ("test-results", "frontend/tests", "frontend/playwright.official.config.ts", "frontend/scripts", "frontend/dist", "backend/dist", "backend/data"):
+            seen.add(signature)
+            changed = set()
+            escalatable = False
+            for target, evidence in planned_items:
+                sig_key = (target or "__batch__", normalize_failure_signature(evidence))
+                prior_count = target_attempts.get(sig_key, 0)
+                if prior_count >= 2:
+                    self.stage("repair-target-stalled", file=target, attempts=prior_count)
+                    continue
+                if repair_budget == 0:
+                    break
+                repair_budget -= 1
+                call_tier = "deep" if prior_count >= 1 else "fast"
+                force_full = prior_count >= 1 and not target_last_changed.get(sig_key, True)
+                files = self.repair(
+                    blueprint,
+                    evidence,
+                    only=target,
+                    stubs=stubs,
+                    tier=call_tier,
+                    force_full_file=force_full,
+                )
+                target_attempts[sig_key] = prior_count + 1
+                target_last_changed[sig_key] = bool(files)
+                if prior_count == 0 and not files:
+                    escalatable = True
+                self.stage(
+                    "repair",
+                    target=target,
+                    tier=call_tier,
+                    force_full_file=force_full,
+                    files=files,
+                )
+                changed.update(files)
+            stubs.difference_update(changed)
+            if not changed and not escalatable:
+                break
+        self.restore(best)
+        # Deployers rebuild from the selected source, so never leave a rejected build in dist.
+        for leftover in ("frontend/dist", "backend/dist"):
             target = self.output / leftover
-            shutil.rmtree(target, ignore_errors=True) if target.is_dir() else target.unlink(missing_ok=True)
-        self.report["usage"] = self.model.usage
+            if target.is_dir():
+                shutil.rmtree(target)
+        phase_stats: dict[str, dict[str, int | float]] = {}
+        for req in getattr(self.model, "requests", []) or []:
+            if not isinstance(req, dict) or "error" in req:
+                continue
+            ph = str(req.get("phase", "unknown"))
+            bucket = phase_stats.setdefault(
+                ph, {"calls": 0, "prompt_tokens": 0, "cached_tokens": 0, "completion_tokens": 0}
+            )
+            bucket["calls"] += 1
+            bucket["prompt_tokens"] += int(req.get("prompt_tokens", 0))
+            bucket["cached_tokens"] += int(req.get("cached_tokens", 0))
+            bucket["completion_tokens"] += int(req.get("completion_tokens", 0))
+        for bucket in phase_stats.values():
+            pt = int(bucket["prompt_tokens"])
+            bucket["cache_hit_ratio"] = round(int(bucket["cached_tokens"]) / pt, 4) if pt > 0 else 0.0
+        harness_summary = {
+            "phase_usage": phase_stats,
+            "patch_rejections": sum(1 for s in self.report["stages"] if s["stage"] == "repair-patch-rejected"),
+            "stalled_targets": [s["file"] for s in self.report["stages"] if s["stage"] == "repair-target-stalled"],
+        }
+        self.report.update(
+            usage=self.model.usage,
+            model=self.model.name,
+            requests=self.model.requests,
+            selected_status=best_status,
+            harness=harness_summary,
+        )
         (self.output / ".arc").mkdir(exist_ok=True)
         (self.output / ".arc/blueprint-report.json").write_text(json.dumps(self.report, indent=1), encoding="utf-8")
         log(f"usage {self.model.usage}")
-        if build.returncode:
-            log(f"build failed:\n{(build.stdout + build.stderr)[-4000:]}")
-        # Exit 0 even when the build fails: the platform then still collects and evaluates the output
-        # (and its artifacts become downloadable), instead of discarding the whole run.
-        return 0
+        return 0 if best_rank >= 1 else 1

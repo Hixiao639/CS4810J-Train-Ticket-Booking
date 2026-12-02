@@ -96,13 +96,13 @@ Download the official requirements and reference images without model calls:
 uv run scripts/fetch_bookstack.py --output ../benchmark/bookstack
 ```
 
-Score a generated application with the platform's published acceptance tests (downloaded on demand, saved under `input/official/`):
+Score a generated application locally with the platform's published acceptance tests. Run the evaluator on a copy of the output directory, since it writes test files and reports there.
 
 ```bash
-uv run scripts/run_official_tests.py outputs/demo --task arc-bench-lite--bookstack
+uv run scripts/run_official_tests.py outputs/demo-eval --task arc-bench-web--bookstack --suite input/official/arc-bench-web--bookstack.tests.json --expected-count 35
 ```
 
-Only the team leader uploads to ARC-Bench. Package the agent source from a fixed commit; the archive contains tracked files only, so `.env`, `outputs/` and other local files are excluded:
+Only the team leader uploads to ARC-Bench. Package the agent source from a fixed commit; the archive contains selected tracked runtime files. Official acceptance tests, local evaluators, `.env`, and `outputs/` are excluded:
 
 ```bash
 python3 scripts/package_agent.py --commit <commit> --output agent.zip

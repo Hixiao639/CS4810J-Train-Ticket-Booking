@@ -3,14 +3,14 @@
 ## Template files (already present, never rewrite)
 
 - `backend/src/server.ts` opens SQLite (`DATABASE_URL` or `backend/data/app.db`), executes `backend/src/schema.sql`, calls `seed(db)` exported from `backend/src/seed.ts`, calls `registerRoutes(app, db)` exported from `backend/src/routes.ts`, adds `express.json()`, a JSON 404 for unknown `/api` routes, a JSON 500 handler, and serves the built frontend with an SPA fallback. Backend imports of local files end in `.js` (NodeNext), e.g. `import { seed } from "./seed.js"`.
-- `frontend/src/router.tsx` exports `navigate(path, { replace? })`, `useLocation()` → `{ path, search, hash }` (re-renders on navigation and back/forward), `matchRoute(pattern, path)` → decoded params object or `null`, and `Link` (an `<a href>` that navigates in-app; `/api/...` hrefs and `download` links behave natively).
+- `frontend/src/router.tsx` exports `navigate(path, { replace? })`, `useLocation()` → `{ path, search, hash }` (re-renders on navigation and back/forward), `matchRoute(pattern, path)` → decoded params object or `null`, and `Link` (an `<a href>` that navigates in-app; `/api/...` hrefs and `download` links behave natively). Import `Link` directly from `./router` in frontend files and pass `href` (required).
 - `frontend/src/http.ts` exports `get, post, put, patch, del` → `Promise<{ ok, status, data, error }>`; `error` is the server's `{ error }` message. Cookies are sent automatically.
 - `frontend/src/main.tsx` renders `<App />` exported (named export) from `frontend/src/App.tsx`. `frontend/src/style.css` imports Tailwind.
 
 ## Backend rules
 
 - Express 5 + better-sqlite3 (synchronous API: `db.prepare(sql).get/all/run`, `db.transaction(fn)()`). Use double-quoted identifiers in SQL.
-- Every error response is JSON `{ error: "<exact message>" }` with the status given in the blueprint; messages shown to users are tested verbatim.
+- Every error response is JSON `{ error: "<exact message>" }` with the status given in the blueprint.
 - Read cookies from `req.headers.cookie` by splitting on `;` (no cookie-parser dependency). Set cookies with `res.setHeader("Set-Cookie", "...; Path=/; HttpOnly; SameSite=Lax")`.
 - Passwords: `crypto.scryptSync(password, salt, 32)` with a random hex salt, stored as `salt:hash`; compare with `timingSafeEqual`.
 - Seed functions are idempotent: return early when the first seeded row already exists.
@@ -18,12 +18,12 @@
 ## Frontend rules
 
 - React 18 function components with hooks, Tailwind classes, TypeScript strict. No other libraries.
-- `App.tsx` chooses the page from `useLocation().path` with `matchRoute`. The URL path is the page identity: every view a test reloads must have its own route.
+- `App.tsx` chooses the page from `useLocation().path` with `matchRoute`. The URL path is the page identity: views that support direct navigation must have stable routes.
 - Each page loads its own data in `useEffect` keyed by its route params, and renders from React state.
 - Forms prefilled from server data: render the form only after the data has loaded, and initialise its state once from that data; a late response must never overwrite what the user typed.
 - After a navigation, never show data of a previous page: reset page state when params change (key the page component by its params in `App.tsx`).
 - After every mutation, reload the affected data from the server.
-- Accessible names and roles in the blueprint are tested verbatim with exact matching; there must be exactly one element with a given role and name on the page unless the blueprint says otherwise. Use `aria-label` when visible text differs from the required name.
+- Use the accessible names and roles specified by the requirements. Label controls clearly and disambiguate repeated controls within their sections. Use `aria-label` when visible text differs from the required name.
 - `role="region"` elements always carry `aria-label`. A region that may be empty still renders a visible heading or message so it has size.
 - Status/notice messages render in the normal page flow (never `position: fixed` over content).
 - Buttons are `<button type="button">` unless they submit a `<form>`; links are `Link`/`<a href>`.

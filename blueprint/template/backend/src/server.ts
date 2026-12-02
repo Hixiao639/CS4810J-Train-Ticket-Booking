@@ -34,5 +34,8 @@ if (existsSync(dist)) {
   app.get("/{*path}", (_req, res) => { res.sendFile(`${dist}/index.html`); });
 }
 const port = Number(process.env.PORT ?? "3000");
-const server = app.listen(port, () => console.log(`Application listening at http://localhost:${port}`));
+const server = app.listen(port, () => {
+  const address = server.address();
+  if (address && typeof address !== "string") console.log(`Application listening at http://localhost:${address.port}`);
+});
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.close(() => { db.close(); process.exit(0); }));

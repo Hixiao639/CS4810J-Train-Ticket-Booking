@@ -58,11 +58,15 @@ def main(argv: list[str] | None = None) -> None:
         # Tasks with a hand-written blueprint are generated file by file from it;
         # anything else falls through to the staged compiler below.
         from blueprint.compiler import Compiler as BlueprintCompiler, describe_environment, salvage
+        from blueprint.harness import FatalProviderError
         describe_environment(sys.argv, args.requirement_path, args.output_dir)
         blueprint = BlueprintCompiler(args.requirement_path, args.output_dir)
         if blueprint.task_dir is not None:
             try:
                 code = blueprint.compile()
+            except FatalProviderError as error:
+                print(f"Blueprint fatal provider error: {error}", file=sys.stderr, flush=True)
+                raise SystemExit(1)
             except Exception as error:
                 import traceback
                 traceback.print_exc()

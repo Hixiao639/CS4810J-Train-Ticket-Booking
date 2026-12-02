@@ -177,12 +177,17 @@ def main():
     parser.add_argument("--dev", action="store_true",
         help="Old local mode: vite dev server, 30 s per test. Default mirrors the platform (built app, 10 s per test)")
     parser.add_argument("--no-build", action="store_true", help="Platform mode: reuse the existing build")
+    parser.add_argument("--expected-count", type=int, help="Require exactly this many reported cases in a full run")
     args = parser.parse_args()
+    if args.expected_count is not None and (args.expected_count <= 0 or args.grep or args.shared):
+        parser.error("--expected-count requires a positive count and an unfiltered run")
 
     output = args.output.resolve()
     if not (output / "package.json").is_file():
         sys.exit(f"{output} is not a generated application: package.json is missing")
     saved = args.suite or Path(__file__).resolve().parent.parent / f"input/official/{args.task}.tests.json"
+    if args.suite and not saved.is_file() and not args.refresh:
+        sys.exit(f"Suite file not found: {saved}")
     payload = fetch(args.task, args.catalog, saved) if args.refresh or not saved.is_file() else json.loads(saved.read_text())
     install(output, payload, platform=not args.dev)
     if not args.dev and not args.no_build:
@@ -197,12 +202,16 @@ def main():
         extra += ["--grep", "(?i)(" + "|".join(titles) + ")$"]
     elif args.grep:
         extra += ["--grep", args.grep]
-    result = subprocess.run(["node", RUNNER, *extra], cwd=output)
     report_path = output / "test-results/official/report.json"
+    report_path.unlink(missing_ok=True)
+    result = subprocess.run(["node", RUNNER, *extra], cwd=output)
     if not report_path.is_file():
-        sys.exit(result.returncode or 1)
+        sys.exit(f"Playwright produced no report (exit {result.returncode}).")
     rows = summarize(json.loads(report_path.read_text()))
-    rows = [row for row in rows if row[2] != "skipped"]
+    if not rows:
+        sys.exit("Playwright reported zero cases.")
+    if args.expected_count is not None and len(rows) != args.expected_count:
+        sys.exit(f"Expected {args.expected_count} cases, but Playwright reported {len(rows)}.")
     passed = sum(1 for row in rows if row[2] == "passed")
     for path, title, status, duration in rows:
         mark = "" if lite is None else ("L " if strip_req(title) in lite else "F ")
@@ -212,7 +221,7 @@ def main():
         print(f"shared with Lite (L): {sum(row[2] == 'passed' for row in shared)}/{len(shared)}; full-only (F): "
               f"{sum(row[2] == 'passed' for row in rows if row not in shared)}/{len(rows) - len(shared)}")
     print(f"\n{passed}/{len(rows)} official acceptance tests passed")
-    sys.exit(0 if passed == len(rows) else 1)
+    sys.exit(result.returncode or int(passed != len(rows)))
 
 
 if __name__ == "__main__":

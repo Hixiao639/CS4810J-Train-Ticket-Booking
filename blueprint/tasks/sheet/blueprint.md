@@ -40,7 +40,7 @@ Doc = { sheets: Sheet[], activeSheetId }
 
 - `/` home, `/new` blank-workbook creation page, `/workbooks/:id` editor (the URL identifies the workbook; reload reopens it). App keys the editor by id.
 
-### Accessibility contract used by the tests (exact, case-sensitive)
+### Accessibility and control labels
 
 Home (`/`):
 - buttons `New blank workbook` (navigates to `/new`) and `Import CSV`.
@@ -57,10 +57,10 @@ Editor:
 - Pivot editor (only on a pivot sheet): `<section role="region" aria-label="Pivot table editor">` with comboboxes `Rows`, `Columns` (has option "None"), `Values`, `Summarize by` (options SUM, COUNT, AVERAGE) and buttons `Apply`, `Refresh pivot table`.
 - Grid: `<table role="grid" aria-label="Worksheet grid" aria-multiselectable="true">`. Header row: an empty `aria-hidden` corner `th`, then `<th role="columnheader">` with the letters (A, B, …). Each body row: `<th role="rowheader">` with the row number, then `<td role="gridcell" aria-label="A1" aria-selected="true|false">` with the shown value as its only text. Show at least 30 rows × 12 columns, more when used (used rows+5, used cols+2).
 - Double-click a cell → inline `<input aria-label="Edit A1">` absolutely positioned inside the cell, autofocus, value = raw. Enter commits; Escape cancels (editor disappears, nothing saved); blur or pressing another cell commits.
-- Dropdown cells (inside a dropdown rule): a small `<button aria-label="Open dropdown for A1">` inside the cell; it opens a fixed `role="listbox"` with `role="option"` items named by the allowed values; picking one commits it.
+- Dropdown cells (inside a dropdown rule): a small `<button aria-label="Open dropdown for A1">` inside the cell with a CSS chevron and no text nodes. It opens a fixed `role="listbox"` with `role="option"` items named by the allowed values. Picking one commits it.
 - Filter header cells (row filter.range.r1, columns inside the filter range): a small `<button aria-label={"Filter " + headerText}>` inside the cell.
 - Worksheet tab bar (bottom): button `Add worksheet`, then `role="tablist"` with, per sheet, `<button role="tab" aria-selected>` named by the sheet name and a sibling `<button aria-label={"Worksheet options for " + name}>` opening a menu.
-- Menus: `role="menu"` with `<button role="menuitem">` items, fixed at the click point, closed by outside mousedown or Escape.
+- Menus: `role="menu"` with `<button role="menuitem">` items. Position them near the click point and clamp both coordinates using the rendered menu dimensions and viewport bounds. A menu from the bottom worksheet tab bar opens upward when it would overflow. Close on outside mousedown or Escape.
   - Data menu: `Sort range`, `Create filter`, `Clear filter`, `Data validation`, `Create pivot table`.
   - Right-click a gridcell: `Cut`, `Copy`, `Paste` (selects the cell first if it is outside the selection).
   - Right-click a rowheader: `Insert 1 row above`, `Insert 1 row below`, `Delete row`.
@@ -102,7 +102,7 @@ Tests match some messages exactly with capitals and others with lower-case regex
 - Adding a worksheet uses the first unused `SheetN` (N = 1, 2, …), becomes active with A1 selected. Deleting makes the sheet at the same index (or the previous one) active. A pivot sheet uses the first unused `PivotN`.
 - Structure changes (insert at index k shifts lines ≥ k by +1; delete line k removes it and shifts > k by −1): move cells, rewrite every formula reference on the sheet (a reference to a deleted line becomes `#REF!`; a range shrinks unless it was only that line), shift rule ranges (a rule only on the deleted line is removed), the filter range and its criteria column keys, and the `range` of every pivot whose source is this sheet. Pivot results do not change until refreshed.
 - Sort: rows below the header (when checked) inside the range only; keys by type: numbers < dates (`YYYY-MM-DD…` or `M/D/YYYY` parsed with Date.parse) < text (case-insensitive localeCompare); empty keys always last; descending reverses non-empty keys; stable. Moving a row shifts its formulas' relative row references by the row offset (so `=B4*2` moved to row 2 becomes `=B2*2`).
-- Filter: rows filter.range.r1+1 … r2 are hidden when any criterion fails (AND). Value criterion: shown text ∈ values. Conditions: `Text contains` (case-insensitive), `Greater than` (both numeric), `Date is before` (Date.parse), `Is empty`, `Is not empty`. Hidden rows get class `filtered-row` and stay in the DOM: CSS makes the `<tr>` and its cells `display:block; width:0; height:0; padding:0; border:0; overflow:hidden` and hides the cell children — never `display:none` (a test drag-selects across hidden rows and checks their `aria-selected`). Export and pivots include hidden rows. Clear filter removes the filter.
+- Filter: rows filter.range.r1+1 … r2 are hidden when any criterion fails (AND). Value criterion: shown text ∈ values. Use the same condition keys in the dialog, stored filter and evaluator: `contains` (Text contains, case-insensitive), `gt` (Greater than, both numeric), `before` (Date is before, Date.parse), `empty` (Is empty), `notempty` (Is not empty). `None` is stored as null. The evaluator also accepts the display labels in previously stored criteria. Hidden rows get class `filtered-row` and stay in the DOM: CSS makes the `<tr>` and its cells `display:block; width:0; height:0; padding:0; border:0; overflow:hidden` and hides the cell children — never `display:none` (a test drag-selects across hidden rows and checks their `aria-selected`). Export and pivots include hidden rows. Clear filter removes the filter.
 - CSV export: used extent (max row/col of non-empty cells), shown values, fields with `"`, `,`, CR or LF quoted with `"` doubled, rows joined by `\n`, no trailing newline; download `{workbook} - {sheet}.csv` via a Blob URL and a temporary `<a download>`.
 - Pivot (computed from the source sheet's shown values): header row = range.r1. Rows/columns keys in first-appearance order; skip records whose row key, value and column key are all empty. COUNT counts non-empty values; SUM/AVERAGE use numeric values only (numbers or numeric text); if no value is numeric → `Value field requires numeric values` and nothing changes. Without a column field: A1 = row field name, B1 = `{SUM|COUNT|AVERAGE} of {value field}`, then one row per key, last row `Grand Total`. With a column field: A1 = row field name, B1… = column keys, last column `Grand Total`; rows per key, last row `Grand Total`; empty COUNT combos show 0. Numbers formatted like the grid. Applying writes the result cells to the pivot sheet, stores the config with `applied: true`. `Refresh pivot table` re-runs the stored config.
 
@@ -149,7 +149,7 @@ Covers: REQ-5.1.2
 @import "tailwindcss";
 body { margin: 0; font-family: system-ui, sans-serif; }
 tr.filtered-row { display: block; width: 0; height: 0; overflow: hidden; }
-tr.filtered-row > th, tr.filtered-row > td { display: block; width: 0; height: 0; padding: 0; border: 0; overflow: hidden; }
+tr.filtered-row > th, tr.filtered-row > td { display: block; width: 0; min-width: 0; height: 0; min-height: 0; padding: 0; border: 0; overflow: hidden; }
 tr.filtered-row > td > * { display: none; }
 ```
 
@@ -173,7 +173,7 @@ Tokenizer (on the text after `=`; return null on an unknown character or unclose
 
 Parser (recursive descent, throw on error): comparison (= <> < > <= >=) → concat (&) → additive (+ -) → term (* /) → power (^) → unary (+ - prefix; postfix % divides by 100) → primary (number, string, error literal, boolean, bad name, reference, `ref:ref` range normalized to min/max corners, `FUNC(args, …)`, parenthesized expression). Trailing tokens are an error.
 
-Evaluation with memo and a `visiting` set: a cell already being evaluated is a cycle → every formula on the cycle (and the self-reference `=A1` in A1) evaluates to `#REF!`. A formula that fails to tokenize/parse, or an empty formula `=`, → `#ERROR!` (so `=1+` → `#ERROR!`). Unknown function → `#NAME?`; bad name → `#NAME?`; bad reference (row 0) → `#REF!`; division by zero → `#DIV/0!`. Errors propagate. A formula whose result is null shows 0. Arithmetic converts operands: null→0, boolean→1/0, numeric text→number, other text→`#VALUE!`. `&` concatenates displays. Comparisons compare lower-cased text when either side is text, else numbers.
+Evaluation with memo and a `visiting` set: a cell already being evaluated is a cycle → every formula on the cycle (and the self-reference `=A1` in A1) evaluates to `#REF!`. A formula that fails to tokenize/parse, or an empty formula `=`, → `#ERROR!` (so `=1+` → `#ERROR!`). Unknown function → `#NAME?`; bad name → `#NAME?`; bad reference (row 0) → `#REF!`; division by zero → `#DIV/0!`. Errors propagate. A direct reference to an empty cell shows 0. Keep blank cells within ranges distinct from numeric zero so aggregates can ignore blanks. Circular references always propagate `#REF!`. Arithmetic converts operands: null→0, boolean→1/0, numeric text→number, other text→`#VALUE!`. `&` concatenates displays. Comparisons compare lower-cased text when either side is text, else numbers.
 
 Functions (case-insensitive names): SUM, AVERAGE, COUNT, MIN, MAX over ranges and arguments — inside a range only cells whose value is a number count (text such as `not numeric`, `TRUE` and blanks are ignored; so B2:B10 = 2,_,4,_,6,_,not numeric,TRUE gives SUM 12, AVERAGE 4, COUNT 3, MIN 2, MAX 6); a single reference counts only when numeric; literals are converted. AVERAGE of nothing → `#DIV/0!`; MIN/MAX of nothing → 0. Also ABS, ROUND(x, digits), IF(cond, a, b), COUNTA. An error inside a range propagates.
 
@@ -225,7 +225,19 @@ export async readClipboard(): known ?? (await navigator.clipboard.readText() or 
 Depends on: frontend/src/model.ts
 Covers: all
 
-`listWorkbooks()`, `createWorkbook(name)`, `importWorkbook(fileName, text)`, `loadWorkbook(id)`, `renameWorkbook(id, name)` via the template `http.ts`, and `saveDoc(id, doc, touch)` using `fetch` directly: `PUT /api/workbooks/:id` with JSON `{ doc, touch, rev }`, `keepalive: body.length < 60000`, returning `{ ok, updatedAt?, error? }` (network errors → `{ ok: false, error: "The workbook could not be saved" }`). `rev` = `Date.now() * 1000 + (counter++ % 1000)`. Types `WorkbookSummary = { id, name, updatedAt }`, `Workbook = WorkbookSummary & { doc }`.
+Workbook IDs are strings across SQLite, HTTP, route params and frontend code. Use the template `http.ts` `Result<T>` for these methods and preserve the result envelope:
+
+```ts
+export type WorkbookSummary = { id: string; name: string; updatedAt: string };
+export type Workbook = WorkbookSummary & { doc: Doc; rev: number };
+listWorkbooks(): Promise<Result<{ workbooks: WorkbookSummary[] }>>;
+createWorkbook(name: string): Promise<Result<{ id: string }>>;
+importWorkbook(fileName: string, text: string): Promise<Result<{ id: string }>>;
+loadWorkbook(id: string): Promise<Result<Workbook>>;
+renameWorkbook(id: string, name: string): Promise<Result<{ name: string; updatedAt: string }>>;
+```
+
+All callers check `result.ok` before reading `result.data`; failures use `result.error` and `result.status`. Implement `saveDoc(id, doc, touch)` using `fetch` directly: `PUT /api/workbooks/:id` with JSON `{ doc, touch, rev }`, `keepalive: body.length < 60000`, returning `{ ok, updatedAt?, error? }` (network errors → `{ ok: false, error: "The workbook could not be saved" }`). `rev` = `Date.now() * 1000 + (counter++ % 1000)`.
 
 ## File: frontend/src/widgets.tsx
 Depends on: -
@@ -272,18 +284,46 @@ export type DialogState =
 export function EditorDialog({ dialog, setDialog, sheet, sheetName, onRenameSheet, onDeleteSheet, onSaveValidation, onDeleteRule, onSort, onApplyFilter, onCreatePivot })
   renders the dialog for dialog.kind exactly as listed in the accessibility contract;
   every field updates via setDialog({ ...dialog, field }); Cancel → setDialog(null)
+  onRenameSheet receives {kind: "renameSheet", sheetId, value}; onDeleteSheet receives {kind: "deleteSheet", sheetId}
+  onSaveValidation, onDeleteRule, onSort, onApplyFilter, onCreatePivot each receive the entire current DialogState variant
+  derive component prop types from DialogState with Extract<DialogState, { kind: ... }> and import DialogState in Editor
   sort: options = headersOf(sheet, range) mapped to { value: String(range.c1 + i), label: text || `Column ${colName(...)}` }
   filter checkboxes are native and controlled from dialog.checked; label text = value or "(Blanks)"
-export function PivotEditor({ pivot, headers, onApply(config), onRefresh })   region per contract; local config state reset when the pivot prop changes
+export function PivotEditor({ pivot, headers, onApply, onRefresh })   region per contract; local fields reset when pivot changes
+  onApply sends the complete Pivot object: merge the current pivot with { rows, columns, values, summarize }; preserve sourceSheetId, range and applied.
 export function DropdownList({ x, y, values, onPick, onClose })   fixed role="listbox" with role="option" items; outside mousedown closes
-export function FilterNotice({ range, onClose })   role="dialog" aria-label="Filter selected range" bottom-left; text `The filter is applied to ${range}.`; button Apply → onClose
+export function FilterNotice({ range, onClose })  // range is a formatted string, e.g. "A1:B4"   role="dialog" aria-label="Filter selected range" bottom-left; text `The filter is applied to ${range}.`; button Apply → onClose
 ```
 
-## File: frontend/src/Editor.tsx
-Depends on: frontend/src/api.ts, frontend/src/model.ts, frontend/src/formula.ts, frontend/src/clipboard.ts, frontend/src/widgets.tsx, frontend/src/EditorDialogs.tsx
+## File: frontend/src/EditorGrid.tsx
+Depends on: frontend/src/model.ts, frontend/src/formula.ts
 Covers: all
 
-`export function Editor({ id })`. Root `div` is `flex h-screen flex-col overflow-hidden`; the grid wrapper is `min-h-0 flex-1 overflow-auto` (the tab bar must stay on screen).
+Export `EditorGrid` with these typed props. Use zero-based row and column indices and the `Sheet` type from `model.ts`.
+
+```ts
+interface EditorGridProps {
+  sheet: Sheet;
+  editing: { r: number; c: number; value: string } | null;
+  onCellDown: (r: number, c: number, event: React.MouseEvent<HTMLTableCellElement>) => void;
+  onCellEnter: (r: number, c: number) => void;
+  onCellMenu: (r: number, c: number, event: React.MouseEvent<HTMLTableCellElement>) => void;
+  onHeaderMenu: (axis: "row" | "col", at: number, event: React.MouseEvent<HTMLTableCellElement>) => void;
+  onStartEdit: (r: number, c: number) => void;
+  onEditValue: (value: string) => void;
+  onFinishEdit: (save: boolean) => void;
+  onDropdown: (r: number, c: number, event: React.MouseEvent<HTMLButtonElement>) => void;
+  onFilter: (c: number) => void;
+}
+```
+
+Render the scrolling grid wrapper (`min-h-0 flex-1 overflow-auto`) and accessible table from Shared context. Compute shown values, extent, selection, visibility and dropdown eligibility with `model.ts` and `formula.ts`. Render highlighted selection, active-cell outline, tinted filter headers, filter and dropdown buttons, row and column headers and the inline input. Inputs and in-cell buttons stop mousedown propagation. Focus and select the inline input when it opens. Enter commits and prevents the default action. Escape cancels. Blur commits. Delegate editing, menus, drag state and persistence to callbacks.
+
+## File: frontend/src/Editor.tsx
+Depends on: frontend/src/api.ts, frontend/src/model.ts, frontend/src/formula.ts, frontend/src/clipboard.ts, frontend/src/widgets.tsx, frontend/src/EditorDialogs.tsx, frontend/src/EditorGrid.tsx, frontend/src/router.tsx
+Covers: all
+
+`export function Editor({ id })`. Root `div` is `flex h-screen flex-col overflow-hidden`. Render the grid using `EditorGrid`. Import `Link` directly from `./router` and pass `href`.
 
 ```
 state: info {name, updatedAt} | null, missing, doc (mirror in docRef for handlers), draft (formula bar), editing {r,c,value} (mirror in a ref),
@@ -309,10 +349,10 @@ actions: addWorksheet, switchTo(sheetId) (touch false), renameSheet (trim, empty
   "Select a row field and a value field"; computePivot problems keep the old result)
 rename workbook form → renameWorkbook; success sets info and closes; empty → problem pair
 render: header, toolbar, problem alert, formula row, PivotEditor on pivot sheets (headers = headersOf(source, pivot.range) filtered non-empty),
-  grid per the contract (selected cells bg-blue-50, active cell outlined, filter header cells tinted), tab bar, menus, dropdown list, filter notice, EditorDialog
-grid cell events: onMouseDown (left button only: close menu, commit an inline edit of another cell, start dragging, select), onMouseEnter (extend while dragging),
-  onDoubleClick → startEdit, onContextMenu → cell menu; inline editor and in-cell buttons stop mousedown propagation
-row/column headers onContextMenu open their menus with index = row/column
+  EditorGrid, tab bar, menus, dropdown list, filter notice, EditorDialog
+EditorGrid callbacks: onCellDown (left button only: close menu, commit an inline edit of another cell, start dragging, select with Shift extending),
+  onCellEnter (extend while dragging), onStartEdit, onCellMenu (select the cell if outside the selection, open cell menu),
+  onHeaderMenu (open row/column menu for the given axis and index), onEditValue, onFinishEdit, onDropdown, onFilter
 ```
 
 ## File: frontend/src/App.tsx
