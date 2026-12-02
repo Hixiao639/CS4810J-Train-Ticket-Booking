@@ -12,11 +12,12 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
-from blueprint.compiler import Blueprint, Compiler, Section
+from blueprint.compiler import Blueprint, Compiler, Model, Section, _is_transient_error
 from blueprint.harness import verify_plan
 from blueprint.planner import (
     Digest,
@@ -239,6 +240,95 @@ class NoBlueprintBranchTest(unittest.TestCase):
             compiler._compile_blueprint = Mock()
             self.assertEqual(compiler.compile(), -1)
             compiler._compile_blueprint.assert_not_called()
+
+
+class TransientErrorRetryTest(unittest.TestCase):
+    """The planner must survive transient provider outages (5xx / reset) instead of
+    abandoning the whole derivation and routing to the staged compiler."""
+
+    def _model(self, failures_then_success=2):
+        model = Model.__new__(Model)
+        model.name = "deepseek-flash"
+        model.client = Mock()
+        model.reasoning = "low"
+        model.lock = threading.Lock()
+        model.usage = {"calls": 0, "attempts": 0, "prompt_tokens": 0, "completion_tokens": 0,
+                       "total_tokens": 0, "cached_tokens": 0, "truncated": 0}
+        model.requests = []
+        model.consecutive_failures = 0
+        call_count = {"n": 0}
+
+        class FakeResponse:
+            def __init__(self):
+                self.usage = Mock(model_dump=Mock(return_value={}))
+                self.choices = [Mock(finish_reason="stop", message=Mock(content="ok", strip=Mock(return_value="ok")))]
+
+        def side_effect(**kwargs):
+            call_count["n"] += 1
+            if call_count["n"] <= failures_then_success:
+                from openai import InternalServerError
+                raise InternalServerError("502", response=Mock(status_code=502), body=None)
+            return FakeResponse()
+
+        model.client.chat.completions.create.side_effect = side_effect
+        return model
+
+    def test_is_transient_error_classifies_5xx_and_connection(self):
+        from openai import InternalServerError, APIConnectionError, APITimeoutError, RateLimitError
+        resp = Mock()
+        resp.request = Mock()
+        self.assertTrue(_is_transient_error(InternalServerError("x", response=resp, body=None), 502))
+        self.assertTrue(_is_transient_error(InternalServerError("x", response=resp, body=None), None))
+        self.assertTrue(_is_transient_error(APIConnectionError(request=Mock()), None))
+        self.assertTrue(_is_transient_error(APITimeoutError(request=Mock()), None))
+        self.assertTrue(_is_transient_error(RateLimitError("x", response=resp, body=None), 429))
+        # A 4xx that is not auth/model-selection is not transient.
+        self.assertFalse(_is_transient_error(Mock(), 400))
+
+    def test_ask_retries_transient_errors_then_succeeds(self):
+        with patch.dict(os.environ, {"BLUEPRINT_CALL_RETRIES": "4", "BLUEPRINT_CALL_RETRY_DELAY": "0"}):
+            model = self._model(failures_then_success=2)
+            with patch("blueprint.compiler.time.sleep"):
+                out = model.ask("s", "u", phase="plan-architecture", target="plan")
+            self.assertEqual(out, "ok")
+            # First call failed twice, then succeeded on the third create.
+            self.assertGreaterEqual(model.client.chat.completions.create.call_count, 3)
+
+    def test_derive_plan_retries_whole_derivation_on_transient_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            compiler = NoBlueprintBranchTest()._compiler(directory)
+            # First attempt: the architecture call throws a transient error; second succeeds.
+            calls = {"n": 0}
+
+            def fake_ask(system, user, phase="", target=""):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    from openai import InternalServerError
+                    raise InternalServerError("502", response=Mock(status_code=502), body=None)
+                if "architecture" in phase:
+                    return json.dumps({
+                        "title": "Generic Document Workspace", "tables": [], "seed": "admin",
+                        "api": [], "pages": [{"route": "/", "name": "home",
+                                              "elements": [{"role": "link", "name": "All documents"},
+                                                           {"role": "button", "name": "Create document"}]}],
+                        "files": [{"path": "frontend/src/App.tsx", "depends": [],
+                                   "summary": 'renders "All documents" and "Create document"'}],
+                    })
+                return ("## File: frontend/src/App.tsx\n"
+                        "Depends on: -\n"
+                        "Covers: all\n"
+                        'App renders "All documents" and "Create document".\n')
+
+            compiler.model = Mock()
+            compiler.model.ask.side_effect = fake_ask
+            with patch.dict(os.environ, {"BLUEPRINT_PLAN_ATTEMPTS": "3", "BLUEPRINT_PLAN_CACHE": "0"}):
+                with patch("blueprint.compiler.time.sleep"):
+                    blueprint = compiler._derive_plan()
+            self.assertIsNotNone(blueprint)
+            self.assertTrue(any(s.path == "frontend/src/App.tsx" for s in blueprint.sections))
+            # More than one model call happened, proving the whole derivation re-ran.
+            self.assertGreater(calls["n"], 1)
 
 
 class PackageAssertionTest(unittest.TestCase):

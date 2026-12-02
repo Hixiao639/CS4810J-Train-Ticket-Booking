@@ -182,6 +182,27 @@ class IncompleteReply(ValueError):
     """A model reply cannot be safely used as source code."""
 
 
+def _is_transient_error(error: Exception, status_code: int | None) -> bool:
+    """True for provider/network failures worth retrying (5xx, 429, timeouts, resets).
+
+    Auth/model-selection errors (401/403/404) and schema-level rejections are not
+    transient and must surface immediately so the caller can fall back or abort.
+    """
+    if status_code is not None:
+        return status_code >= 500 or status_code == 429
+    name = type(error).__name__
+    return any(
+        marker in name
+        for marker in (
+            "APIConnectionError",
+            "APITimeoutError",
+            "ConnectionError",
+            "TimeoutError",
+            "InternalServerError",
+        )
+    )
+
+
 class Model:
     def __init__(self) -> None:
         load_dotenv(ROOT.parent / ".env", encoding="utf-8-sig")
@@ -227,7 +248,9 @@ class Model:
             elif reasoning != "none":
                 arguments["reasoning_effort"] = reasoning
         start = time.monotonic()
-        for attempt in range(2):
+        retries = int(os.getenv("BLUEPRINT_CALL_RETRIES", "4"))
+        base_delay = float(os.getenv("BLUEPRINT_CALL_RETRY_DELAY", "3"))
+        for attempt in range(retries + 1):
             with self.lock:
                 self.usage["attempts"] += 1
             try:
@@ -235,6 +258,7 @@ class Model:
                 break
             except Exception as error:
                 status_code = getattr(error, "status_code", None)
+                transient = _is_transient_error(error, status_code)
                 if status_code in {401, 403, 404}:
                     with self.lock:
                         self.requests.append(dict(phase=phase, target=target, attempts=attempt + 1,
@@ -244,23 +268,32 @@ class Model:
                     raise FatalProviderError(
                         f"Provider rejected model {self.name} ({status_code}): {redact_secrets(str(error))[:240]}"
                     ) from error
-                if attempt:
+                # A reasoning/thinking knob the provider does not accept is retried once
+                # without it; that is orthogonal to transient network failures.
+                if not transient and (
+                    "reasoning" in str(error).lower() or "thinking" in str(error).lower()
+                ):
+                    arguments.pop("reasoning_effort", None)
+                    arguments.pop("extra_body", None)
+                if attempt >= retries:
                     with self.lock:
                         failures = getattr(self, "consecutive_failures", 0) + 1
                         self.consecutive_failures = failures
                         no_success_yet = self.usage.get("calls", 0) == 0
                         self.requests.append(dict(phase=phase, target=target, attempts=attempt + 1,
                                                   seconds=round(time.monotonic() - start, 3),
+                                                  status_code=status_code,
                                                   error=type(error).__name__))
                     if no_success_yet and failures >= 3:
                         raise FatalProviderError(
                             f"Provider failed {failures} consecutive requests before any success: {redact_secrets(str(error))[:240]}"
                         ) from error
                     raise
-                if "reasoning" in str(error).lower() or "thinking" in str(error).lower():
-                    arguments.pop("reasoning_effort", None)
-                    arguments.pop("extra_body", None)
-                time.sleep(2)
+                # Exponential backoff with a light jitter for transient failures (5xx,
+                # 429, connection reset, timeout). A long downstream stall can outlast a
+                # single retry window, so the delay grows instead of retrying immediately.
+                delay = base_delay * (2 ** attempt) + (time.monotonic() % 1.0)
+                time.sleep(min(delay, 30.0))
         usage = response.usage.model_dump() if response.usage else {}
         choice = response.choices[0]
         counts = {key: int(usage.get(key) or 0) for key in ("prompt_tokens", "completion_tokens", "total_tokens")}
@@ -423,6 +456,7 @@ class Compiler:
         if os.getenv("BLUEPRINT_PLANNER", "1") == "0":
             return None
         planner_timeout = float(os.getenv("BLUEPRINT_PLAN_TIMEOUT", "900"))
+        plan_attempts = int(os.getenv("BLUEPRINT_PLAN_ATTEMPTS", "3"))
         started = time.monotonic()
 
         def _elapsed() -> float:
@@ -436,44 +470,65 @@ class Compiler:
             # Reuse a cached plan when the input requirement is unchanged, so a resumed
             # or repeated run does not re-spend planner calls.
             cache_enabled = os.getenv("BLUEPRINT_PLAN_CACHE", "1") != "0"
-            cached_plan = None
             if cache_enabled:
                 cached_plan = self._load_plan_cache()
-            if cached_plan is not None:
-                self.stage("plan-cache", source="output/.arc/plan.md")
-                return cached_plan
+                if cached_plan is not None:
+                    self.stage("plan-cache", source="output/.arc/plan.md")
+                    return cached_plan
 
             template_files = sorted(str(p.relative_to(TEMPLATE)) for p in TEMPLATE.rglob("*") if p.is_file())
-            architecture = sketch_architecture(
-                digest,
-                template_files,
-                lambda system, user: self._plan_ask(system, user, _timed_out, phase="architecture"),
-            )
-            if _timed_out():
-                raise TimeoutError("planner architecture exceeded budget")
-            blueprint = write_sections(
-                architecture,
-                digest,
-                lambda system, user: self._plan_ask(system, user, _timed_out, phase="section"),
-            )
-            if _timed_out():
-                raise TimeoutError("planner sections exceeded budget")
+            last_error: Exception | None = None
+            # A transient provider outage (5xx / reset / timeout) must not throw away the
+            # whole derivation. Retry the entire plan a bounded number of times; each inner
+            # model call already backs off on transient failures, so this only re-runs when
+            # a later step (a different batch, or JSON parsing) hit a fresh outage.
+            for attempt in range(plan_attempts):
+                if _timed_out():
+                    raise TimeoutError("planner budget exceeded before completion")
+                try:
+                    architecture = sketch_architecture(
+                        digest,
+                        template_files,
+                        lambda system, user: self._plan_ask(system, user, _timed_out, phase="architecture"),
+                    )
+                    if _timed_out():
+                        raise TimeoutError("planner architecture exceeded budget")
+                    blueprint = write_sections(
+                        architecture,
+                        digest,
+                        lambda system, user: self._plan_ask(system, user, _timed_out, phase="section"),
+                    )
+                    if _timed_out():
+                        raise TimeoutError("planner sections exceeded budget")
 
-            problems = lint_plan(blueprint, digest)
-            if problems:
-                self.stage("plan-lint", issues=len(problems))
-                # One bounded auto-repair pass: re-derive sections once, then accept whatever
-                # remains (the runtime generate/repair loop is the real safety net).
-                blueprint = write_sections(
-                    architecture,
-                    digest,
-                    lambda system, user: self._plan_ask(system, user, _timed_out, phase="section-repair"),
-                )
-                remaining = lint_plan(blueprint, digest)
-                self.stage("plan-lint-after-repair", issues=len(remaining))
+                    problems = lint_plan(blueprint, digest)
+                    if problems:
+                        self.stage("plan-lint", issues=len(problems))
+                        # One bounded auto-repair pass: re-derive sections once, then accept
+                        # whatever remains (the runtime generate/repair loop is the real net).
+                        blueprint = write_sections(
+                            architecture,
+                            digest,
+                            lambda system, user: self._plan_ask(system, user, _timed_out, phase="section-repair"),
+                        )
+                        remaining = lint_plan(blueprint, digest)
+                        self.stage("plan-lint-after-repair", issues=len(remaining))
 
-            self._save_plan_cache(blueprint, architecture)
-            return blueprint
+                    self._save_plan_cache(blueprint, architecture)
+                    return blueprint
+                except FatalProviderError:
+                    raise
+                except Exception as error:  # noqa: BLE001 - retry, then fall back
+                    last_error = error
+                    log(f"plan attempt {attempt + 1}/{plan_attempts} failed: {error!r}")
+                    if _timed_out():
+                        raise
+                    if attempt < plan_attempts - 1:
+                        time.sleep(min(2.0 * (2 ** attempt), 15.0))
+
+            log(f"plan derivation failed, falling back: {last_error!r}")
+            self.stage("plan-failed", reason=type(last_error).__name__ if last_error else "unknown")
+            return None
         except FatalProviderError:
             raise
         except Exception as error:  # noqa: BLE001 - fall back to the staged compiler
