@@ -55,24 +55,25 @@ def main(argv: list[str] | None = None) -> None:
     configure_console()
     args = parse_args(argv)
     if args.resume_from is None and os.getenv("BLUEPRINT", "1") != "0":
-        # Tasks with a hand-written blueprint are generated file by file from it;
-        # anything else falls through to the staged compiler below.
+        # Tasks with a hand-written blueprint are generated file by file from it. A task
+        # without one may still derive a blueprint at runtime; when that fails the compiler
+        # reports a negative code and we fall through to the staged compiler below.
         from blueprint.compiler import Compiler as BlueprintCompiler, describe_environment, salvage
         from blueprint.harness import FatalProviderError
         describe_environment(sys.argv, args.requirement_path, args.output_dir)
         blueprint = BlueprintCompiler(args.requirement_path, args.output_dir)
-        if blueprint.task_dir is not None:
-            try:
-                code = blueprint.compile()
-            except FatalProviderError as error:
-                print(f"Blueprint fatal provider error: {error}", file=sys.stderr, flush=True)
-                raise SystemExit(1)
-            except Exception as error:
-                import traceback
-                traceback.print_exc()
-                print(f"Blueprint compilation failed: {error!r}", file=sys.stderr, flush=True)
-                # Whatever was generated may still build; a nonzero exit would discard it.
-                code = salvage(args.output_dir)
+        try:
+            code = blueprint.compile()
+        except FatalProviderError as error:
+            print(f"Blueprint fatal provider error: {error}", file=sys.stderr, flush=True)
+            raise SystemExit(1)
+        except Exception as error:
+            import traceback
+            traceback.print_exc()
+            print(f"Blueprint compilation failed: {error!r}", file=sys.stderr, flush=True)
+            # Whatever was generated may still build; a nonzero exit would discard it.
+            code = salvage(args.output_dir)
+        if code >= 0:
             raise SystemExit(code)
     if args.resume_from is None:
         try:

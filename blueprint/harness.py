@@ -1023,6 +1023,41 @@ def verify_blueprint_contracts(blueprint, sources: dict[str, str]) -> dict[str, 
     return diagnostics
 
 
+# ------------------------------- Plan gate (runtime-derived blueprints)
+
+def verify_plan(blueprint, digest) -> dict[str, list[str]]:
+    """Zero-token gate on a runtime-derived plan against its requirement digest.
+
+    Unlike `verify_blueprint_contracts`, this needs only the plan and the digest — no
+    generated source — so it can run before (or without) code generation. It returns a
+    `{file: [message]}` map shaped like the other diagnostics so the caller can feed it
+    straight into the repair loop (`extra_diagnostics`) and the same failure-signature
+    normalization applies to its messages.
+    """
+    # Import lazily to keep harness independent of planner's model-call surface.
+    from blueprint.planner import lint_plan  # noqa: PLC0415
+
+    problems = lint_plan(blueprint, digest)
+    diagnostics: dict[str, list[str]] = {}
+    sections = {s.path: s for s in blueprint.sections}
+
+    for problem in problems:
+        # Attribute each problem to the most plausible section, defaulting to the first
+        # editable section so the message is still actionable.
+        target = None
+        for path, section in sections.items():
+            if path in problem:
+                target = path
+                break
+        if target is None and sections:
+            target = next(iter(sections))
+        if target is None:
+            target = "blueprint"
+        diagnostics.setdefault(target, []).append(f"plan gate: {problem}")
+
+    return diagnostics
+
+
 # ------------------------------- Stage 5: Surgical Patch Engine & Stall Fuse
 
 def normalize_failure_signature(text: str) -> str:

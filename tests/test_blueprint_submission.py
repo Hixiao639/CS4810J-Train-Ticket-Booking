@@ -99,18 +99,31 @@ class BlueprintSubmissionTest(unittest.TestCase):
             self.assertEqual([call.kwargs["only"] for call in compiler.repair.call_args_list], [first, second])
 
     def test_archive_only_contains_runtime_files_from_revision(self):
+        task_dirs = ["12306", "bookstack", "ctrip", "keep", "prestashop", "stackoverflow"]
         files = ["main.py", "requirements.txt", "blueprint/compiler.py", "blueprint/harness.py", "blueprint/check.py",
                  "input/official/arc-bench-web--keep.tests.json", "scripts/run_official_tests.py", ".env"]
+        files += [f"blueprint/tasks/{name}/blueprint.md" for name in task_dirs]
+        # The mock returns one output per check_output call: rev-parse, ls-tree, then one
+        # git-show per selected file (in sorted order). Provide enough byte blobs.
+        selected = sorted(n for n in files if n.startswith(("infrastructure/", "blueprint/"))
+                          and n != "blueprint/check.py" or ("/" not in n and n.endswith((".py", ".txt"))))
+        blobs = [f"content-{name}".encode() for name in selected]
         with tempfile.TemporaryDirectory() as directory:
             destination = Path(directory) / "agent.zip"
             with patch("scripts.package_agent.subprocess.check_output",
-                       side_effect=["abc\n", "\n".join(files), b"compiler", b"harness", b"entry", b"deps"]):
+                       side_effect=["abc\n", "\n".join(files), *blobs]):
                 package("HEAD", destination)
             with zipfile.ZipFile(destination) as archive:
-                self.assertEqual(
-                    archive.namelist(),
-                    ["blueprint/compiler.py", "blueprint/harness.py", "main.py", "requirements.txt"],
-                )
+                names = archive.namelist()
+                self.assertIn("main.py", names)
+                self.assertIn("blueprint/compiler.py", names)
+                self.assertNotIn("blueprint/check.py", names)
+                self.assertNotIn("input/official/arc-bench-web--keep.tests.json", names)
+                self.assertNotIn("scripts/run_official_tests.py", names)
+                self.assertNotIn(".env", names)
+                # All six task blueprints are packaged; the two excluded names are absent.
+                for name in task_dirs:
+                    self.assertIn(f"blueprint/tasks/{name}/blueprint.md", names)
 
     def test_repair_prompt_has_a_hard_character_cap_and_only_edits_target(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -27,7 +27,7 @@
 - After every mutation, reload the affected data from the server.
 - Accessible names and ARIA roles in the blueprint are tested verbatim with exact matching; there must be only one visible element with a given `(role, accessible name)` on the page unless scoped inside distinct named regions/items as specified. Use `aria-label` when visible text differs from the required name.
 - Honour the exact element role in the blueprint: when the blueprint specifies **button** `X` (even when clicking navigates, e.g. `button Book (→ /booking/:id)` or `button Modify search (→ /)`), render `<button type="button" onClick={() => navigate(...)}>`, NEVER `<Link>`/`<a>`; when it specifies **link** `X`, render `<Link href="...">`; when it specifies **tabs**, render `role="tab"` with `aria-selected`.
-- When a date or city picker dialog/popover is open, hide any underlying date strip (`Date bar` / `Travel dates`) as specified so duplicate date buttons do not coexist in the accessibility tree.
+- When a date or city picker dialog/popover is open, hide any underlying date strip as specified so duplicate date buttons do not coexist in the accessibility tree.
 - `role="region"` elements always carry `aria-label`. A region that may be empty still renders a visible heading or message so it has size.
 - Status/notice messages render in the normal page flow (never `position: fixed` over content).
 - Buttons are `<button type="button">` unless they submit a `<form>`; links are `Link`/`<a href>`.

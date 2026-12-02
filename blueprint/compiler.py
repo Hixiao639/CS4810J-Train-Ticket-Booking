@@ -18,7 +18,6 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -42,6 +41,15 @@ from blueprint.harness import (
     verify_blueprint_contracts,
     verify_sqlite_and_sql,
 )
+from blueprint.planner import (
+    Blueprint,
+    Section,
+    digest_requirements,
+    lint_plan,
+    plan_markdown,
+    sketch_architecture,
+    write_sections,
+)
 
 ROOT = Path(__file__).resolve().parent
 TEMPLATE = ROOT / "template"
@@ -53,21 +61,6 @@ def log(message: str) -> None:
 
 
 # ---------------------------------------------------------------- blueprint
-
-@dataclass
-class Section:
-    path: str
-    depends: list[str]
-    body: str
-    covers: list[str] = field(default_factory=list)
-
-
-@dataclass
-class Blueprint:
-    task: str
-    shared: str
-    sections: list[Section] = field(default_factory=list)
-
 
 def parse_blueprint(task_dir: Path) -> Blueprint:
     text = (task_dir / "blueprint.md").read_text(encoding="utf-8")
@@ -414,10 +407,122 @@ class Compiler:
         self.model = Model()
         self.task_dir = match_task(requirement_dir)
         self.report: dict = {"stages": []}
+        self._derived_blueprint: Blueprint | None = None
 
     def stage(self, name: str, **data) -> None:
         log(f"{name} {json.dumps(data, ensure_ascii=False) if data else ''}")
         self.report["stages"].append({"stage": name, "time": time.time(), **data})
+
+    # -- runtime plan derivation -----------------------------------------
+    def _derive_plan(self) -> Blueprint | None:
+        """Build a Blueprint from the requirement when no hand-written blueprint matched.
+
+        Runs only when BLUEPRINT_PLANNER is enabled (default on). Falls back to None on
+        any planner error or timeout, so the caller can route to the staged compiler.
+        """
+        if os.getenv("BLUEPRINT_PLANNER", "1") == "0":
+            return None
+        planner_timeout = float(os.getenv("BLUEPRINT_PLAN_TIMEOUT", "900"))
+        started = time.monotonic()
+
+        def _elapsed() -> float:
+            return time.monotonic() - started
+
+        def _timed_out() -> bool:
+            return _elapsed() > planner_timeout
+
+        try:
+            digest = digest_requirements(self.requirement_dir)
+            # Reuse a cached plan when the input requirement is unchanged, so a resumed
+            # or repeated run does not re-spend planner calls.
+            cache_enabled = os.getenv("BLUEPRINT_PLAN_CACHE", "1") != "0"
+            cached_plan = None
+            if cache_enabled:
+                cached_plan = self._load_plan_cache()
+            if cached_plan is not None:
+                self.stage("plan-cache", source="output/.arc/plan.md")
+                return cached_plan
+
+            template_files = sorted(str(p.relative_to(TEMPLATE)) for p in TEMPLATE.rglob("*") if p.is_file())
+            architecture = sketch_architecture(
+                digest,
+                template_files,
+                lambda system, user: self._plan_ask(system, user, _timed_out, phase="architecture"),
+            )
+            if _timed_out():
+                raise TimeoutError("planner architecture exceeded budget")
+            blueprint = write_sections(
+                architecture,
+                digest,
+                lambda system, user: self._plan_ask(system, user, _timed_out, phase="section"),
+            )
+            if _timed_out():
+                raise TimeoutError("planner sections exceeded budget")
+
+            problems = lint_plan(blueprint, digest)
+            if problems:
+                self.stage("plan-lint", issues=len(problems))
+                # One bounded auto-repair pass: re-derive sections once, then accept whatever
+                # remains (the runtime generate/repair loop is the real safety net).
+                blueprint = write_sections(
+                    architecture,
+                    digest,
+                    lambda system, user: self._plan_ask(system, user, _timed_out, phase="section-repair"),
+                )
+                remaining = lint_plan(blueprint, digest)
+                self.stage("plan-lint-after-repair", issues=len(remaining))
+
+            self._save_plan_cache(blueprint, architecture)
+            return blueprint
+        except FatalProviderError:
+            raise
+        except Exception as error:  # noqa: BLE001 - fall back to the staged compiler
+            log(f"plan derivation failed, falling back: {error!r}")
+            self.stage("plan-failed", reason=type(error).__name__)
+            return None
+
+    def _plan_ask(self, system: str, user: str, timed_out, *, phase: str) -> str:
+        if timed_out():
+            raise TimeoutError("planner budget exceeded")
+        return self.model.ask(system, user, phase=f"plan-{phase}", target="plan")
+
+    def _plan_cache_path(self) -> Path:
+        return self.output / ".arc" / "plan.md"
+
+    def _load_plan_cache(self) -> Blueprint | None:
+        cache = self._plan_cache_path()
+        if not cache.is_file():
+            return None
+        text = cache.read_text(encoding="utf-8")
+        return self._blueprint_from_plan_markdown(text)
+
+    def _save_plan_cache(self, blueprint: Blueprint, architecture: dict | None) -> None:
+        try:
+            self.output.mkdir(parents=True, exist_ok=True)
+            (self.output / ".arc").mkdir(exist_ok=True)
+            self._plan_cache_path().write_text(plan_markdown(blueprint, architecture), encoding="utf-8")
+            self.stage("plan-saved", sections=len(blueprint.sections))
+        except Exception as error:  # noqa: BLE001 - cache is a best-effort aid
+            log(f"plan cache write failed: {error!r}")
+
+    @staticmethod
+    def _blueprint_from_plan_markdown(text: str) -> Blueprint | None:
+        """Reconstruct a Blueprint from the saved `plan.md` (mirrors parse_blueprint)."""
+        parts = re.split(r"^## File: (.+)$", text, flags=re.M)
+        if len(parts) < 3:
+            return None
+        shared = parts[0].split("# Task-specific context", 1)[-1].strip()
+        common = (ROOT / "common.md").read_text(encoding="utf-8") if (ROOT / "common.md").is_file() else ""
+        blueprint = Blueprint("derived", (common + "\n\n# Task-specific context\n\n" + shared).strip())
+        for index in range(1, len(parts), 2):
+            path, body = parts[index].strip(), parts[index + 1].strip()
+            match = re.search(r"^Depends on:\s*(.*)$", body, flags=re.M)
+            depends = [d.strip() for d in (match.group(1) if match else "").split(",") if d.strip() and d.strip() != "-"]
+            covered = re.search(r"^Covers:\s*(.*)$", body, flags=re.M)
+            covers = [c.strip() for c in (covered.group(1) if covered else "all").split(",") if c.strip()]
+            blueprint.sections.append(Section(path, depends, body, covers))
+        return blueprint
+
 
     # -- generation -------------------------------------------------------
     def _await_install(self) -> None:
@@ -848,9 +953,19 @@ class Compiler:
     # -- main -------------------------------------------------------------
     def compile(self) -> int:
         if self.task_dir is None:
-            return -1
+            # No hand-written blueprint: try to derive one at runtime. On failure (or
+            # when disabled), return -1 so the caller falls through to the staged compiler.
+            blueprint = self._derive_plan()
+            if blueprint is None:
+                return -1
+            self._derived_blueprint = blueprint
+            self.stage("derived", task=blueprint.task, files=len(blueprint.sections))
+            return self._compile_blueprint(blueprint)
         blueprint = parse_blueprint(self.task_dir)
         self.stage("matched", task=blueprint.task, files=len(blueprint.sections))
+        return self._compile_blueprint(blueprint)
+
+    def _compile_blueprint(self, blueprint: Blueprint) -> int:
         self.output.mkdir(parents=True, exist_ok=True)
         try:
             record_inputs(self.requirement_dir, self.output)
