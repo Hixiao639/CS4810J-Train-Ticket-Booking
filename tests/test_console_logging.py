@@ -180,6 +180,26 @@ class ConsoleLogging(unittest.TestCase):
                 model.generate_json("Generate.", {})
         self.assertEqual(len(attempts), 1)
 
+    def test_proxy_stream_error_400_is_retried_but_plain_400_is_not(self):
+        """A 400 carrying stream error / PROTOCOL_ERROR is an HTTP/2 reset and is retried.
+
+        The SDK does not retry 400, so without this a proxy-level stream reset would kill
+        the stage immediately. Genuine 400 rejections (bad parameter) still surface at once.
+        """
+        attempts = []
+        def handler(request):
+            attempts.append(request)
+            if len(attempts) == 1:
+                return httpx.Response(400, json={"error": {
+                    "message": "Upstream HTTP 400: stream error: stream ID 749; PROTOCOL_ERROR; received from peer",
+                    "type": "model_proxy_error"}})
+            return httpx.Response(200, json=self.response('{"ok":true}'))
+        model = self.model(handler)
+        with TemporaryDirectory() as temporary, redirect_stdout(StringIO()):
+            with console_log(Path(temporary)):
+                self.assertEqual(model.generate_json("Generate.", {}), {"ok": True})
+        self.assertEqual(len(attempts), 2)
+
     def test_all_task_types_use_low_reasoning_on_the_wire(self):
         payloads = [{}, {"entity_name": "Note"},
             {"entity_name": "Note", "correction": {"error": "Invalid SQL"}},

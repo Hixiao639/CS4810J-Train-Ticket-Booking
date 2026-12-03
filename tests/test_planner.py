@@ -274,7 +274,7 @@ class TransientErrorRetryTest(unittest.TestCase):
         return model
 
     def test_is_transient_error_classifies_5xx_and_connection(self):
-        from openai import InternalServerError, APIConnectionError, APITimeoutError, RateLimitError
+        from openai import InternalServerError, APIConnectionError, APITimeoutError, RateLimitError, BadRequestError
         resp = Mock()
         resp.request = Mock()
         self.assertTrue(_is_transient_error(InternalServerError("x", response=resp, body=None), 502))
@@ -282,8 +282,13 @@ class TransientErrorRetryTest(unittest.TestCase):
         self.assertTrue(_is_transient_error(APIConnectionError(request=Mock()), None))
         self.assertTrue(_is_transient_error(APITimeoutError(request=Mock()), None))
         self.assertTrue(_is_transient_error(RateLimitError("x", response=resp, body=None), 429))
-        # A 4xx that is not auth/model-selection is not transient.
-        self.assertFalse(_is_transient_error(Mock(), 400))
+        # A 400 carrying a proxy stream reset is a transport failure, not a rejection.
+        self.assertTrue(_is_transient_error(
+            BadRequestError("Upstream HTTP 400: stream error: stream ID 749; PROTOCOL_ERROR", response=resp, body=None), 400))
+        self.assertTrue(_is_transient_error(
+            BadRequestError("model_proxy_error upstream reset", response=resp, body=None), 400))
+        # A plain 400 that is not a proxy reset is not transient.
+        self.assertFalse(_is_transient_error(BadRequestError("Unsupported parameter thinking", response=resp, body=None), 400))
 
     def test_ask_retries_transient_errors_then_succeeds(self):
         with patch.dict(os.environ, {"BLUEPRINT_CALL_RETRIES": "4", "BLUEPRINT_CALL_RETRY_DELAY": "0"}):

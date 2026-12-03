@@ -2,13 +2,17 @@
 
 from datetime import datetime, timezone
 import json
+import os
 import re
+import time
 import traceback
 from time import monotonic
 from uuid import uuid4
 from contextvars import ContextVar
 
 import httpx
+
+from openai import OpenAIError
 
 from infrastructure.utils import budget
 from infrastructure.utils.presentation.console import current_activity, preview, show_panel, WaitingStatus
@@ -18,6 +22,33 @@ from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.text import Text
 from infrastructure.utils.presentation.artifacts import proposal_kind, render_artifact, table, text
+
+
+# Proxy-level 400s that are transport failures, not input rejections. The platform's
+# model proxy returns ``stream error: ... PROTOCOL_ERROR`` and ``model_proxy_error`` when
+# an upstream HTTP/2 stream is reset mid-response; the SDK does not retry 400, so these
+# would otherwise kill the stage immediately.
+_PROXY_TRANSIENT_MARKERS = ("stream error", "protocol_error", "proxy_error", "model_proxy_error")
+
+
+def is_transient_provider_error(error: BaseException) -> bool:
+    """True for provider/network failures worth retrying, false for input rejections.
+
+    A 400 carrying ``stream error`` / ``PROTOCOL_ERROR`` / ``proxy_error`` is a transport
+    reset dressed up as a client error, so it is retried like any 5xx. Genuine 400/422
+    rejections (bad parameter, unsupported field) stay non-transient and surface at once.
+    """
+    status_code = getattr(error, "status_code", None)
+    if status_code in {408, 409, 429} or (isinstance(status_code, int) and status_code >= 500):
+        return True
+    message = str(error).lower()
+    if status_code == 400 and any(marker in message for marker in _PROXY_TRANSIENT_MARKERS):
+        return True
+    name = type(error).__name__
+    return any(
+        marker in name
+        for marker in ("APIConnectionError", "APITimeoutError", "ConnectionError", "TimeoutError")
+    )
 
 
 _call = ContextVar("compiler_model_call", default=None)
@@ -283,13 +314,28 @@ def invoke(client, arguments: dict):
     started = monotonic()
 
     try:
-        budget.before_call()
-        _record("request", arguments=arguments)
-        started = monotonic()
-        # The SDK owns transport retries: its retry policy covers connection errors,
-        # 408, 409, 429 and every 5xx, and TextModel sets max_retries=2. Retrying here
-        # as well would multiply one outage into up to nine requests.
-        response = client.chat.completions.create(**arguments)
+        # The SDK owns transport retries for connection errors, 408, 409, 429 and 5xx.
+        # It does NOT retry 400, so a proxy "stream error: PROTOCOL_ERROR" (an HTTP/2
+        # reset dressed up as a client error) would otherwise kill the stage. Retry only
+        # those genuine transport failures here; input rejections still surface at once.
+        transient_retries = int(os.getenv("BLUEPRINT_CALL_RETRIES", "4"))
+        transient_delay = float(os.getenv("BLUEPRINT_CALL_RETRY_DELAY", "3"))
+        response = None
+        for attempt in range(transient_retries + 1):
+            budget.before_call()
+            _record("request", arguments=arguments)
+            started = monotonic()
+            try:
+                response = client.chat.completions.create(**arguments)
+                break
+            except OpenAIError as error:
+                if not is_transient_provider_error(error) or attempt >= transient_retries:
+                    raise
+                record_event("transient_retry", attempt=attempt + 1, error_type=type(error).__name__,
+                    status_code=getattr(error, "status_code", None))
+                time.sleep(min(transient_delay * (2 ** attempt), 30.0))
+        if response is None:  # pragma: no cover - unreachable; the loop raises on final failure
+            raise RuntimeError("model request exhausted transient retries without a response")
         elapsed = monotonic() - started
         # Preserve the SDK envelope and untouched message content before any JSON repair.
         raw = response.model_dump(mode="json")

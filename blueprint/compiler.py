@@ -103,7 +103,10 @@ def describe_environment(argv: list[str], requirement_dir: Path, output: Path) -
     log(f"argv={argv} cwd={os.getcwd()} python={sys.version.split()[0]}")
     for tool in ("node", "npm"):
         found = shutil.which(tool)
-        version = run([tool, "--version"], Path.cwd(), timeout=60).stdout.strip() if found else "missing"
+        try:
+            version = run([tool, "--version"], Path.cwd(), timeout=60).stdout.strip() if found else "missing"
+        except Exception as error:  # noqa: BLE001 - env probing must never stop compilation
+            version = f"unavailable ({type(error).__name__})"
         log(f"{tool}={found} {version}")
     names = sorted(k for k in os.environ if k.startswith(("ARC", "OPENAI", "MODEL", "BLUEPRINT", "MAX_")))
     log(f"env names: {names}")
@@ -185,11 +188,20 @@ class IncompleteReply(ValueError):
 def _is_transient_error(error: Exception, status_code: int | None) -> bool:
     """True for provider/network failures worth retrying (5xx, 429, timeouts, resets).
 
-    Auth/model-selection errors (401/403/404) and schema-level rejections are not
-    transient and must surface immediately so the caller can fall back or abort.
+    A 400 carrying ``stream error`` / ``PROTOCOL_ERROR`` / ``proxy error`` is an HTTP/2
+    reset dressed up as a client error, so it is retried like a 5xx. Auth/model-selection
+    errors (401/403/404) and schema-level rejections are not transient and must surface
+    immediately so the caller can fall back or abort.
     """
     if status_code is not None:
-        return status_code >= 500 or status_code == 429
+        if status_code >= 500 or status_code == 429:
+            return True
+        if status_code == 400 and any(
+            marker in str(error).lower()
+            for marker in ("stream error", "protocol_error", "proxy_error", "model_proxy_error")
+        ):
+            return True
+        return False
     name = type(error).__name__
     return any(
         marker in name
@@ -430,7 +442,11 @@ def invalid_typescript(output: Path, changes: dict[str, str]) -> set[str]:
 
 
 def run(command: list[str], cwd: Path, timeout: int = 1800, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})})
+    # On Windows, `npm` resolves to npm.CMD, which cannot be spawned without a shell.
+    # Use shell=True there so local Windows runs can install/build; Linux is unchanged.
+    use_shell = os.name == "nt" and command and command[0] in {"npm", "npx"}
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                          env={**os.environ, **(env or {})}, shell=use_shell)
 
 
 class Compiler:

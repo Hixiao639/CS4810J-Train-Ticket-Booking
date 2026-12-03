@@ -21,10 +21,14 @@ of one pass when an estimate was too low.
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
 import json
 import os
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows lacks fcntl; budget is never enabled there
+    fcntl = None
 
 DEFAULT_PRICE = 3.27
 
@@ -55,6 +59,9 @@ def price() -> float:
 @contextmanager
 def _locked(root: Path):
     root.mkdir(parents=True, exist_ok=True)
+    if fcntl is None:  # pragma: no cover - Windows: no advisory locking; budget stays off
+        yield
+        return
     with (root / ".lock").open("a") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
