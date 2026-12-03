@@ -46,6 +46,7 @@ from blueprint.planner import (
     Section,
     digest_requirements,
     lint_plan,
+    patch_plan,
     plan_markdown,
     sketch_architecture,
     write_sections,
@@ -445,7 +446,7 @@ def run(command: list[str], cwd: Path, timeout: int = 1800, env: dict | None = N
     # On Windows, `npm` resolves to npm.CMD, which cannot be spawned without a shell.
     # Use shell=True there so local Windows runs can install/build; Linux is unchanged.
     use_shell = os.name == "nt" and command and command[0] in {"npm", "npx"}
-    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                           env={**os.environ, **(env or {})}, shell=use_shell)
 
 
@@ -520,13 +521,10 @@ class Compiler:
                     problems = lint_plan(blueprint, digest)
                     if problems:
                         self.stage("plan-lint", issues=len(problems))
-                        # One bounded auto-repair pass: re-derive sections once, then accept
-                        # whatever remains (the runtime generate/repair loop is the real net).
-                        blueprint = write_sections(
-                            architecture,
-                            digest,
-                            lambda system, user: self._plan_ask(system, user, _timed_out, phase="section-repair"),
-                        )
+                        # Zero-token repair: attach uncovered requirements and missing copy to
+                        # their owning sections, then accept whatever remains (the runtime
+                        # generate/repair loop is the real net).
+                        patch_plan(blueprint, digest)
                         remaining = lint_plan(blueprint, digest)
                         self.stage("plan-lint-after-repair", issues=len(remaining))
 
