@@ -87,10 +87,11 @@ def _spent(root: Path) -> float:
 def _alive(pid: int) -> bool:
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
     except PermissionError:
         return True
+    except OSError:
+        # ProcessLookupError on POSIX; on Windows an unknown pid raises a generic OSError.
+        return False
     return True
 
 

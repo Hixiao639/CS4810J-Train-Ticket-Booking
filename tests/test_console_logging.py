@@ -87,7 +87,7 @@ class ConsoleLogging(unittest.TestCase):
                 DemoConsole().show("PAGE-home | Input context", "INPUT-DETAIL\n" * 1000 + "END-OF-PANEL")
                 result = model.generate_json("Implement UI.", {"files": {"page.tsx": {"content": source, "writable": True}}})
             records = [json.loads(line) for line in (root / "model_calls.jsonl").read_text().splitlines()]
-            compiler_log = (root / "compiler.log").read_text()
+            compiler_log = (root / "compiler.log").read_text(encoding="utf-8")
             self.assertFalse((root / ".arc" / "model_logs").exists())
         self.assertEqual(result["edits"][0]["content"], source)
         self.assertNotIn("END-OF-PANEL", terminal.getvalue())
@@ -353,7 +353,7 @@ class ConsoleLogging(unittest.TestCase):
             with redirect_stdout(terminal), console_log(root, model_log=False, stage="06_design_backend_apis.py"):
                 result = model.generate_json("PRIVATE-MODEL-PROMPT", {"task": "private"})
             self.assertEqual(result, {"secret": marker})
-            logged = (root / "compiler.log").read_text()
+            logged = (root / "compiler.log").read_text(encoding="utf-8")
             self.assertNotIn(marker, terminal.getvalue() + logged)
             self.assertNotIn("PRIVATE-MODEL-PROMPT", terminal.getvalue() + logged)
             self.assertFalse((root / "model_calls.jsonl").exists())
@@ -389,7 +389,7 @@ class ConsoleLogging(unittest.TestCase):
                     model.generate_json("Generate.", {})
                 expected_line = f"Reported tokens | input: 10 | cached input: {expected} | output: 20 | total: 30"
                 self.assertRegex(terminal.getvalue(), rf"Cached input\s+│ {expected}\s")
-                self.assertIn(expected_line, (root / "compiler.log").read_text())
+                self.assertIn(expected_line, (root / "compiler.log").read_text(encoding="utf-8"))
 
     def test_preview_limits_single_line_and_many_short_lines(self):
         self.assertLess(len(preview("x" * 1000000)), 6000)
@@ -415,7 +415,7 @@ class ConsoleLogging(unittest.TestCase):
             with patch.dict("os.environ", {}, clear=True), redirect_stdout(terminal), console_log(root):
                 show_panel("[MODEL OUTPUT]", "Response content", tone="output")
             self.assertIn("\x1b[", terminal.getvalue())
-            self.assertNotIn("\x1b[", (root / "compiler.log").read_text())
+            self.assertNotIn("\x1b[", (root / "compiler.log").read_text(encoding="utf-8"))
         terminal.seek(0)
         terminal.truncate()
         with patch.dict("os.environ", {"NO_COLOR": "1"}), redirect_stdout(terminal):

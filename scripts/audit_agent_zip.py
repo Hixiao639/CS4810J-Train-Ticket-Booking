@@ -1,9 +1,14 @@
-"""Audit a packaged agent zip for task-specific leakage.
+"""Audit a packaged agent zip for prohibited content.
 
-Scans both the archive member names and their decoded contents for a blacklist of
-task names and task-specific vocabulary. Any hit makes the script exit non-zero so
-it can gate a release or CI step. The blacklist is intentionally neutral: it lists
-only terms that must never appear in the generic agent, with no reference to why.
+Two independent gates:
+
+* path policy — the archive may contain only `main.py`, install metadata and files
+  under `appgen/`; anything else (hand-written task material, staged pipeline,
+  evaluator tooling, secrets) is a hit;
+* content blacklist — terms that must never appear in the agent source, matched
+  case-insensitively on the decoded text of every member.
+
+Any hit makes the script exit non-zero so it can gate a release or CI step.
 
 Usage:
     python scripts/audit_agent_zip.py agent.zip
@@ -16,25 +21,43 @@ from pathlib import Path
 import sys
 import zipfile
 
-# Terms that must not appear in the packaged agent, whether in a file name or in the
-# decoded text of any member. Matched case-insensitively as substrings. Each term is a
-# full task-specific phrase (not a bare word) so unrelated tasks that legitimately use a
-# shared dictionary word are not flagged.
+ROOT_FILES = {"main.py", "requirements.txt", "pyproject.toml", "uv.lock"}
+RUNTIME_ROOT = "appgen/"
+
+# Terms that must not appear in the packaged agent, in a file name or in the decoded
+# text of any member. Matched case-insensitively as substrings.
 BLACKLIST = [
+    "blueprint",
+    "input/official",
+    "run_official_tests",
+    "tests.json",
+    "playwright.official",
+    "arc-bench",
+    "visual_",
+    "api.openai.com",
     "pull request",
     "workbook",
     "worksheet",
     "#REF!",
-    "arc-bench-web--github",
-    "arc-bench-web--sheet",
 ]
 
-# Directory names that must not exist under blueprint/tasks in the archive. These are
-# matched as full path components, so a field named "github" elsewhere is not a hit.
-EXCLUDED_TASK_DIRS = ("github", "sheet")
+# Task names that must not appear as a path component (a field or a sentence may
+# legitimately use the same word, so contents are not scanned for these).
+TASK_NAMES = {"12306", "bookstack", "ctrip", "keep", "prestashop", "stackoverflow", "github", "sheet"}
 
 # Members whose contents are binary and should be skipped when scanning contents.
 BINARY_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf"}
+
+
+def _path_hits(name: str) -> list[str]:
+    hits: list[str] = []
+    parts = name.split("/")
+    if not (name in ROOT_FILES or name.startswith(RUNTIME_ROOT)):
+        hits.append(f"path {name!r} is outside the runtime allowlist")
+    for part in parts[:-1]:
+        if part.lower() in TASK_NAMES:
+            hits.append(f"path {name!r} contains task-name component {part!r}")
+    return hits
 
 
 def audit(archive_path: Path) -> list[str]:
@@ -43,23 +66,17 @@ def audit(archive_path: Path) -> list[str]:
     with zipfile.ZipFile(archive_path) as archive:
         for info in archive.infolist():
             name = info.filename
+            hits.extend(_path_hits(name))
+            lowered_content = ""
+            if not info.is_dir() and Path(name).suffix.lower() not in BINARY_SUFFIXES:
+                try:
+                    lowered_content = archive.read(info).decode("utf-8", errors="ignore").lower()
+                except Exception:  # noqa: BLE001 - a single unreadable member must not hide others
+                    lowered_content = ""
             lowered = name.lower()
-            # Directory-name check: a full path component under blueprint/tasks.
-            components = [c.lower() for c in name.split("/")]
-            for i, comp in enumerate(components[:-1]):
-                if comp == "tasks" and i + 1 < len(components) and components[i + 1] in EXCLUDED_TASK_DIRS:
-                    hits.append(f"path {name!r} is under excluded task directory {components[i + 1]!r}")
             for term in BLACKLIST:
                 if term.lower() in lowered:
                     hits.append(f"filename {name!r} contains {term!r}")
-            if info.is_dir() or Path(name).suffix.lower() in BINARY_SUFFIXES:
-                continue
-            try:
-                content = archive.read(info).decode("utf-8", errors="ignore")
-            except Exception:  # noqa: BLE001 - a single unreadable member must not hide others
-                continue
-            lowered_content = content.lower()
-            for term in BLACKLIST:
                 if term.lower() in lowered_content:
                     hits.append(f"content of {name!r} contains {term!r}")
     return hits
