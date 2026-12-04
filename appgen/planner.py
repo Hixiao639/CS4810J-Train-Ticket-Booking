@@ -692,6 +692,7 @@ DERIVED_RULES = """## Derived-plan implementation rules
 
 - `frontend/src/router.tsx` exports exactly `navigate`, `useLocation`, `matchRoute` and `Link`. There is no `useParams`, `Routes`, `Route`, `BrowserRouter` or `Navigate`: `App.tsx` matches `useLocation().path` with `matchRoute` and passes the decoded params to pages as props.
 - `frontend/src/main.tsx` imports the named export `App`; `frontend/src/App.tsx` must declare `export function App()`.
+- When the plan includes `frontend/src/store.tsx`, `App.tsx` imports every provider it exports and wraps the routed page in it. A page that calls a hook from `./store` must never render outside its provider: React throws on the first render and the app shows a blank page.
 - Every page file `frontend/src/pages/<Name>.tsx` default-exports its page component and may export named helpers; `App.tsx` imports pages with default imports.
 - Every accessible name is unique on a page: the same name rendered twice cannot be told apart, even when both targets behave identically.
 - Render every navigation entry the requirements call a link as a `<Link>`/`<a>` with the exact link text, even when it is visually styled as a tab. A plain `<span>` or `<div>` with the right text is not a link.
@@ -743,7 +744,8 @@ def _template_contract(path: str, files: list[dict[str, Any]]) -> str:
                 "route pattern with `matchRoute` (static patterns before parameterised ones of the same length), renders "
                 "the matching page (keyed by its params) inside `<Layout>` from `./components`, passes params as props, "
                 "renders the `Home` page for `/` and a not-found message inside `<Layout>` for any other path; it never "
-                "returns null. Import only `navigate`, `useLocation`, `matchRoute`, `Link` from `./router`.")
+                "returns null. If the plan includes `frontend/src/store.tsx`, import every provider it exports and wrap "
+                "the routed page in it. Import only `navigate`, `useLocation`, `matchRoute`, `Link` from `./router`.")
     if path == "frontend/src/components.tsx":
         return ("Template contract: `export function Layout({ children }: { children: ReactNode })` renders the persistent "
                 "header (global navigation and any controls the requirement describes) above "

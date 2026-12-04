@@ -961,6 +961,44 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
                     f"and duplicates header/navigation landmarks (strict-mode violation). Remove <Layout> from {path}."
                 )
 
+    # Context-provider check: a page that calls a hook from store.tsx must be rendered inside the
+    # provider store.tsx exports; otherwise React throws on the first render and the SPA is blank.
+    store_src = sources.get("frontend/src/store.tsx", "")
+    if store_src.strip():
+        providers: set[str] = set(
+            re.findall(r"export\s+(?:function|const)\s+([A-Za-z_$][\w$]*Provider)\b", store_src)
+        )
+        providers.update(
+            re.findall(r"export\s+default\s+(?:function\s+)?([A-Za-z_$][\w$]*Provider)\b", store_src)
+        )
+        for block in re.findall(r"export\s*\{([^}]*)\}", store_src):
+            for item in block.split(","):
+                name = item.strip().split(" as ")[-1].strip()
+                if name.endswith("Provider"):
+                    providers.add(name)
+        consumers = [
+            path
+            for path, src in sources.items()
+            if path.startswith("frontend/src/")
+            and path != "frontend/src/store.tsx"
+            and re.search(
+                r"import\s*\{[^}]*\buse[A-Z][\w$]*\b[^}]*\}\s*from\s*['\"](?:\./|\.\./)+store['\"]",
+                src,
+            )
+        ]
+        if providers and consumers:
+            rendered = {
+                name
+                for name in providers
+                if any(re.search(rf"<\s*{re.escape(name)}(?:\s|/|>)", src) for src in sources.values())
+            }
+            for name in sorted(providers - rendered):
+                diagnostics.setdefault("frontend/src/App.tsx", []).append(
+                    f"frontend/src/App.tsx: does not render <{name}> from frontend/src/store.tsx, but "
+                    f"{consumers[0]} calls a store hook; the first render throws and the page stays blank. "
+                    f"Import {name} and wrap the routed page in it."
+                )
+
     # Frontend <-> Backend /api/ static route alignment check when backend routes are implemented.
     backend_routes: list[tuple[str, str, re.Pattern[str]]] = [
         ("GET", "/api/health", re.compile(r"^/api/health/?$"))

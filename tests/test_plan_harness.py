@@ -333,6 +333,37 @@ class PlanHarnessTest(unittest.TestCase):
         self.assertIn('aria-label="BookStack home"', joined_comp)
         self.assertIn('placeholder="Write your page content here..."', joined_comp)
 
+    def test_plan_contract_linter_flags_store_provider_not_rendered(self):
+        plan = Plan("demo", "", [])
+        store = (
+            'import { createContext, useContext } from "react";\n'
+            "const Ctx = createContext({});\n"
+            "export function AppProvider({ children }: { children: any }) { return <Ctx.Provider value={{}}>{children}</Ctx.Provider>; }\n"
+            "export function useApp() { return useContext(Ctx); }\n"
+        )
+        page = 'import { useApp } from "../store";\nexport default function Home() { useApp(); return <p>Home</p>; }\n'
+        sources = {
+            "frontend/src/store.tsx": store,
+            "frontend/src/pages/Home.tsx": page,
+            "frontend/src/App.tsx": (
+                'import { Layout } from "./components";\nimport Home from "./pages/Home";\n'
+                "export function App() { return <Layout><Home /></Layout>; }\n"
+            ),
+        }
+        diags = verify_plan_contracts(plan, sources)
+        self.assertIn("frontend/src/App.tsx", diags)
+        self.assertTrue(
+            any("AppProvider" in message and "does not render" in message for message in diags["frontend/src/App.tsx"]),
+            msg=f"Unexpected App.tsx diags: {diags['frontend/src/App.tsx']}",
+        )
+
+        sources["frontend/src/App.tsx"] = (
+            'import { AppProvider } from "./store";\nimport { Layout } from "./components";\n'
+            'import Home from "./pages/Home";\n'
+            "export function App() { return <AppProvider><Layout><Home /></Layout></AppProvider>; }\n"
+        )
+        self.assertNotIn("frontend/src/App.tsx", verify_plan_contracts(plan, sources))
+
     def test_fatal_provider_error_aborts_immediately_without_writing_stubs(self):
         class FakePermissionDeniedError(Exception):
             status_code = 403
