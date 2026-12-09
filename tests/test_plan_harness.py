@@ -106,6 +106,26 @@ class PlanHarnessTest(unittest.TestCase):
                 # Ensure the tail of the shared plan context (>6000 chars) was NOT truncated
                 self.assertIn(shared[-200:], prompt[: len(expected_prefix)])
 
+    def test_full_repair_omits_oversized_content_but_keeps_the_plan(self):
+        shared = "# Application plan (shared context)\n" + ("context " * 200)
+        huge = "\n".join(f"export function endpoint{i}() {{ return {i}; }}" for i in range(2000))
+        body = "Export every endpoint named in the plan: endpoint0 .. endpoint1999."
+        _sys, user, editable = build_repair_prompt(
+            shared,
+            "frontend/src/api.ts: missing exports listPullComments, listPullReviews.",
+            [("frontend/src/api.ts", body, huge)],
+            {},
+            {"frontend/src/api.ts": []},
+            prompt_chars=20000,
+            use_patch=False,
+            omit_content=True,
+        )
+        self.assertIn("frontend/src/api.ts", editable)
+        self.assertIn("Regenerate this file completely", user)
+        self.assertIn(body[:40], user)
+        # The oversized previous source is not pasted into the prompt.
+        self.assertNotIn("export function endpoint1999", user)
+
     def test_ts_contract_extractor_preserves_multiline_interfaces_and_strips_bodies(self):
         body_lines = "\n".join(f"  const internalStep{i} = {i} * 2;" for i in range(50))
         ts_source = (

@@ -983,6 +983,7 @@ class Compiler:
             editable_depends,
             prompt_chars=prompt_chars,
             use_patch=use_patch,
+            omit_content=force_full_file,
         )
         if not editable:
             self.stage("repair-stopped", reason="no-editable-file-fits-prompt")

@@ -91,17 +91,35 @@ def build_repair_prompt(
     *,
     prompt_chars: int = 90000,
     use_patch: bool = False,
+    omit_content: bool = False,
 ) -> tuple[str, str, dict[str, str]]:
     """Assemble (system, user, included_editable) for repair.
 
     Preserves the exact Lane-1 byte prefix whenever prompt_chars comfortably fits
     shared context; falls back to strict cap-first packing under tiny test budgets.
+
+    `omit_content` regenerates a file from its plan alone: a file whose current
+    source is too large to include can still be rewritten whole, so a large
+    `api.ts` no longer stalls repair at `no-editable-file-fits-prompt`.
     """
     system = UNIFIED_SYSTEM_RULES
     budget = max(0, prompt_chars - len(system))
     lane1 = lane1_prefix(shared)
     footer_body = PATCH_FOOTER if use_patch else FULL_REPAIR_FOOTER
     footer = f"\n# Output format\n{footer_body}\n"
+
+    def _block(path: str, body: str, content: str, room: int) -> tuple[str, str]:
+        block = f"## Editable file: {path}\n{body[:4000]}\n```\n{content}\n```\n\n"
+        if len(block) <= room or not omit_content:
+            return block, content
+        # The current source does not fit; regenerate the file from its plan alone.
+        header = (
+            f"## Editable file: {path}\n"
+            "Regenerate this file completely from its plan; the previous version is not "
+            "shown and must not be preserved.\n"
+        )
+        available = max(0, room - len(header) - 2)
+        return header + body[:available] + "\n\n", ""
 
     if budget >= len(lane1) + 2500:
         problem_cap = min(8000, max(600, (budget - len(lane1) - len(footer)) // 3))
@@ -110,10 +128,10 @@ def build_repair_prompt(
         lane2 = ""
         editable: dict[str, str] = {}
         for path, body, content in editable_sections:
-            block = f"## Editable file: {path}\n{body[:4000]}\n```\n{content}\n```\n\n"
+            block, value = _block(path, body, content, lane2_budget - len(lane2))
             if len(lane2) + len(block) <= lane2_budget:
                 lane2 += block
-                editable[path] = content
+                editable[path] = value
             elif not editable:
                 shrunk_problem = f"\n# Problems to fix\n{problem[:min(len(problem), 1200)]}\n"
                 alt_budget = budget - len(lane1) - len(shrunk_problem) - len(footer)
@@ -121,7 +139,7 @@ def build_repair_prompt(
                     problem_section = shrunk_problem
                     lane2_budget = alt_budget
                     lane2 += block
-                    editable[path] = content
+                    editable[path] = value
         if not editable:
             return system, "", {}
         seen_deps: set[str] = set()
@@ -142,10 +160,10 @@ def build_repair_prompt(
     user = f"# Problems to fix\n{problem[:min(8000, max(0, usable // 3))]}\n"
     editable = {}
     for path, body, content in editable_sections:
-        block = f"\n## Editable file: {path}\n{body[:4000]}\n```\n{content}\n```\n"
+        block, value = _block(path, body, content, usable - len(user))
         if len(user) + len(block) <= usable:
             user += block
-            editable[path] = content
+            editable[path] = value
     if not editable:
         return system, "", {}
     seen_deps = set()
