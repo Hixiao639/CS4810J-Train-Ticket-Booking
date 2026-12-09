@@ -8919,6 +8919,12 @@ def _order_category_clock_issues(plan, sources: dict[str, str]) -> dict[str, lis
 def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]:
     """Zero-token static check for exports, ARIA labels, placeholders, routes, single-<Layout>, and API alignment."""
     diagnostics: dict[str, list[str]] = {}
+    # The persistent header (components.tsx) owns the global controls the plan names for it in
+    # prose ("the persistent Layout renders ... button \"Take a note\""). When such a control is
+    # missing, attribute it to components.tsx so repair fixes the Layout instead of a page the
+    # plan tells to leave global header controls alone.
+    layout_owner = "frontend/src/components.tsx"
+    layout_body = next((s.body for s in plan.sections if s.path == layout_owner), "")
     for section in plan.sections:
         path = section.path
         if path in TEMPLATE_OWNED or path not in sources:
@@ -9006,13 +9012,21 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
                     if source_path.startswith("frontend/")
                 )
             ):
-                missing.append(
-                    f'{path}: declares {role} "{name}" but no frontend source renders a '
-                    f'control whose accessible name is "{name}"; a getByRole({role!r}, '
-                    f'{{ name: "{name}" }}) lookup waits forever, and every scenario that '
-                    f'starts by finding this control fails. Render it verbatim as the '
-                    f'control text or aria-label.'
+                owner = layout_owner if (
+                    path != layout_owner and layout_owner in sources and name in layout_body
+                ) else path
+                message = (
+                    f'{owner}: the plan requires {role} "{name}" but no frontend source '
+                    f'renders a control whose accessible name is "{name}"; a getByRole('
+                    f'{role!r}, {{ name: "{name}" }}) lookup waits forever, and every '
+                    f'scenario that starts by finding this control fails. Render it verbatim '
+                    f'as the control text or aria-label.'
                 )
+                if owner == path:
+                    if message not in missing:
+                        missing.append(message)
+                elif message not in diagnostics.setdefault(owner, []):
+                    diagnostics[owner].append(message)
             if (
                 role == "heading"
                 and name.endswith((":", "."))

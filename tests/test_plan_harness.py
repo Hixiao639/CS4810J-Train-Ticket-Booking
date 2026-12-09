@@ -361,6 +361,28 @@ class PlanHarnessTest(unittest.TestCase):
         # A non-ASCII (data-driven station) name is never required verbatim in source.
         self.assertNotIn("Shanghai", joined)
 
+    def test_plan_contract_linter_attributes_global_control_to_layout(self):
+        plan = Plan(
+            "demo",
+            "",
+            [
+                Section(
+                    "frontend/src/components.tsx",
+                    [],
+                    'The persistent Layout renders the header. Clicking "Take a note"(role=button) '
+                    "opens the editor.",
+                ),
+                Section("frontend/src/pages/Home.tsx", [], 'Required: button "Take a note".'),
+            ],
+        )
+        sources = {
+            "frontend/src/components.tsx": 'export function Layout({children}:any){ return <header>{children}</header>; }',
+            "frontend/src/pages/Home.tsx": "export default function Home(){ return <p>Home</p>; }",
+        }
+        diags = verify_plan_contracts(plan, sources)
+        self.assertIn("frontend/src/components.tsx", diags)
+        self.assertNotIn("frontend/src/pages/Home.tsx", diags)
+
     def test_plan_contract_linter_accepts_rendered_button_text(self):
         plan = Plan(
             "demo",
