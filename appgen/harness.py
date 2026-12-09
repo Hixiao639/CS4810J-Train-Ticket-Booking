@@ -7931,7 +7931,7 @@ def _preseeded_ui_value_issues(plan, sources: dict[str, str]) -> dict[str, list[
         (match.group(1) or match.group(2)).strip()
         for match in re.finditer(
             r'(?:"([^"\n]{2,60})"|\b([A-Z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,5}?))'
-            r"\s+is created through[^.\n]{0,120}?not preseeded",
+            r"\s+is created through[^.\n]{0,160}?not\s+(?:an\s+extra\s+)?(?:preseeded|preloaded)",
             plan_text,
         )
     }
@@ -7939,18 +7939,18 @@ def _preseeded_ui_value_issues(plan, sources: dict[str, str]) -> dict[str, list[
         return {}
     seed_path = "backend/src/seed.ts"
     seed = sources.get(seed_path, "")
-    if not re.search(r"INSERT\s+(?:OR\s+IGNORE\s+)?INTO\s+\"?passengers\"?", seed, re.I):
+    if not re.search(r"INSERT\s+(?:OR\s+IGNORE\s+)?INTO", seed, re.I):
         return {}
     for name in names:
         if not re.search(rf"[\"']{re.escape(name)}[\"']", seed):
             continue
         return {
             seed_path: [
-                f"the plan says `{name}` is created through the UI and not preseeded, but the "
-                f"seed inserts a passenger named `{name}`; the UI-created row then sits beside "
-                f"the seeded one, so a checkbox/lookup by that name resolves two elements and the "
-                f"flow stalls. Do not seed `{name}`: name any protected account-holder passenger "
-                f"with the identity the requirement declares, or omit that row."
+                f"the plan says `{name}` is created through the UI and not "
+                f"preseeded/preloaded, but the seed inserts a row carrying that literal; the "
+                f"UI-created row then sits beside the seeded one, so a lookup by that name "
+                f"resolves two elements and the flow stalls. Do not seed `{name}`: create it "
+                f"only through the UI the scenario uses (the plan's own creation behaviour)."
             ]
         }
     return {}
