@@ -30,6 +30,7 @@ from appgen.harness import (
     FatalProviderError,
     apply_repair_reply,
     autofix_generated_source,
+    autofix_request_keys,
     build_generation_prompt,
     build_repair_prompt,
     classify_reasoning_tier,
@@ -45,10 +46,14 @@ from appgen.planner import (
     Plan,
     Section,
     digest_requirements,
+    declare_control_placeholders,
+    declare_nested_region_controls,
+    declare_nav_wraps_controls,
     lint_plan,
     patch_plan,
     plan_markdown,
     sketch_architecture,
+    split_plan_contracts,
     write_sections,
 )
 
@@ -478,6 +483,9 @@ class Compiler:
                         digest,
                         lambda system, user: self._plan_ask(system, user, _timed_out, phase="section"),
                     )
+                    declare_control_placeholders(plan)
+                    declare_nested_region_controls(plan, digest)
+                    declare_nav_wraps_controls(plan, digest)
                     if _timed_out():
                         raise TimeoutError("planner sections exceeded budget")
 
@@ -487,7 +495,7 @@ class Compiler:
                         # Zero-token repair: attach uncovered requirements and missing copy to
                         # their owning sections, then accept whatever remains (the runtime
                         # generate/repair loop is the real net).
-                        patch_plan(plan, digest)
+                        patch_plan(plan, digest, architecture)
                         remaining = lint_plan(plan, digest)
                         self.stage("plan-lint-after-repair", issues=len(remaining))
 
@@ -542,13 +550,15 @@ class Compiler:
         """Reconstruct a Plan from `output/.arc/plan.md`; older caches are rejected."""
         if not text.startswith(PLAN_CACHE_MARKER):
             return None
+        text, contracts = split_plan_contracts(text)
         parts = re.split(r"^## File: (.+)$", text, flags=re.M)
         if len(parts) < 3:
             return None
         title = parts[0].split("\n", 1)[0][len(PLAN_CACHE_MARKER):].strip()
         shared = parts[0].split("# Plan context", 1)[-1].strip()
         common = (ROOT / "common.md").read_text(encoding="utf-8") if (ROOT / "common.md").is_file() else ""
-        plan = Plan(title or "application", (common + "\n\n# Plan context\n\n" + shared).strip())
+        plan = Plan(title or "application", (common + "\n\n# Plan context\n\n" + shared).strip(),
+                    contracts=contracts)
         for index in range(1, len(parts), 2):
             path, body = parts[index].strip(), parts[index + 1].strip()
             match = re.search(r"^Depends on:\s*(.*)$", body, flags=re.M)
@@ -1020,6 +1030,12 @@ class Compiler:
         repair_budget = max(0, int(os.getenv("PLAN_REPAIR_CALLS", "24")))
         stubs = {stage["file"] for stage in self.report["stages"] if stage["stage"] == "generation-stub"}
         for attempt in range(rounds + 1):
+            current = self.snapshot(plan)
+            renamed = autofix_request_keys(current)
+            for relpath, content in renamed.items():
+                (self.output / relpath).write_text(content, encoding="utf-8")
+            if renamed:
+                current = self.snapshot(plan)
             errors = self.typecheck()
             rank, status, problem = self.check_candidate()
             current = self.snapshot(plan)

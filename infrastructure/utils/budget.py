@@ -85,6 +85,30 @@ def _spent(root: Path) -> float:
 
 
 def _alive(pid: int) -> bool:
+    if os.name == "nt":
+        # On Windows os.kill(pid, 0) is not a liveness probe: signal 0 is
+        # CTRL_C_EVENT, so it posts Ctrl+C to that process group (which can be our
+        # own) instead of testing whether the pid exists. Query the process handle.
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.GetLastError.restype = wintypes.DWORD
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        SYNCHRONIZE = 0x00100000
+        ERROR_ACCESS_DENIED = 5
+        WAIT_TIMEOUT = 0x102
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+        if not handle:
+            # A process we may not touch still exists; an unknown pid does not.
+            return kernel32.GetLastError() == ERROR_ACCESS_DENIED
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        finally:
+            kernel32.CloseHandle(handle)
     try:
         os.kill(pid, 0)
     except PermissionError:
