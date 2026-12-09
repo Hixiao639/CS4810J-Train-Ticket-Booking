@@ -1248,7 +1248,7 @@ class PlanDerivationTest(unittest.TestCase):
             compiler = self._compiler(directory)
             # Mock the model so sketch_architecture returns a minimal architecture and
             # write_sections emits a section that satisfies the digest.
-            def fake_ask(system, user, phase="", target=""):
+            def fake_ask(system, user, phase="", target="", **kwargs):
                 if "architecture" in phase:
                     return json.dumps({
                         "title": "Generic Document Workspace",
@@ -1358,7 +1358,7 @@ class TransientErrorRetryTest(unittest.TestCase):
             # First attempt: the architecture call throws a transient error; second succeeds.
             calls = {"n": 0}
 
-            def fake_ask(system, user, phase="", target=""):
+            def fake_ask(system, user, phase="", target="", **kwargs):
                 calls["n"] += 1
                 if calls["n"] == 1:
                     from openai import InternalServerError

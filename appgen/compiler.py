@@ -210,7 +210,7 @@ class Model:
         tier: str | None = None,
     ) -> str:
         arguments = {"model": self.name, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                     "max_completion_tokens": int(os.getenv("MAX_OUTPUT_TOKENS", "32768"))}
+                     "max_completion_tokens": int(os.getenv("MAX_OUTPUT_TOKENS", "65536"))}
         deepseek = self.name.lower().startswith("deepseek")
         if self.reasoning == "provider":
             reasoning = "provider"
@@ -472,10 +472,21 @@ class Compiler:
                 if _timed_out():
                     raise TimeoutError("planner budget exceeded before completion")
                 try:
-                    architecture = sketch_architecture(
-                        digest,
-                        lambda system, user: self._plan_ask(system, user, _timed_out, phase="architecture"),
-                    )
+                    try:
+                        architecture = sketch_architecture(
+                            digest,
+                            lambda system, user: self._plan_ask(system, user, _timed_out, phase="architecture"),
+                        )
+                    except IncompleteReply:
+                        # A large requirement can push the architecture reply past the completion
+                        # limit. Retry once with reasoning disabled so the whole budget is source
+                        # output instead of letting the plan fail outright.
+                        if _timed_out():
+                            raise
+                        architecture = sketch_architecture(
+                            digest,
+                            lambda system, user: self._plan_ask(system, user, _timed_out, phase="architecture", compact=True),
+                        )
                     if _timed_out():
                         raise TimeoutError("planner architecture exceeded budget")
                     plan = write_sections(
@@ -521,10 +532,10 @@ class Compiler:
             self.stage("plan-failed", reason=type(error).__name__)
             raise PlanDerivationError("plan derivation failed") from error
 
-    def _plan_ask(self, system: str, user: str, timed_out, *, phase: str) -> str:
+    def _plan_ask(self, system: str, user: str, timed_out, *, phase: str, compact: bool = False) -> str:
         if timed_out():
             raise TimeoutError("planner budget exceeded")
-        return self.model.ask(system, user, phase=f"plan-{phase}", target="plan")
+        return self.model.ask(system, user, phase=f"plan-{phase}", target="plan", compact=compact)
 
     def _plan_cache_path(self) -> Path:
         return self.output / ".arc" / "plan.md"

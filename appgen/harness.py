@@ -1582,6 +1582,27 @@ def _accessible_name_present(src: str, name: str) -> bool:
     )
 
 
+# Roles whose accessible name a `getByRole(role, { name })` lookup resolves to the text a
+# user sees or the label the element carries. A declared static control of one of these
+# kinds that no source renders is unreachable for every scenario that begins by finding it.
+# Only buttons and tabs are checked: checkbox/radio/option/menuitem and link names are
+# frequently per-record values the page renders from data (a seeded passenger, a date, a
+# product title), so requiring those literals in source would flag correct data-driven pages.
+_TEXT_CONTROL_ROLES = frozenset({"button", "tab"})
+
+
+def _text_control_name_present(src: str, name: str) -> bool:
+    """True when `src` renders a text/label control whose accessible name is `name`."""
+    if _accessible_name_present(src, name):
+        return True
+    escaped = re.escape(name)
+    if re.search(rf">\s*{escaped}\s*<", src):
+        return True
+    # A name chosen in an expression (`{active ? "List view" : "Grid view"}`) or built as a
+    # child (`{expanded && "Take a note"}`) still appears as one quoted literal.
+    return bool(re.search(rf"""["'`]{escaped}["'`]""", src))
+
+
 def _detail_collection_unfetched_issues(sources: dict[str, str]) -> dict[str, list[str]]:
     """A detail page reads a collection from the detail envelope that the detail endpoint
     never serializes and never calls the dedicated collection endpoint."""
@@ -8973,6 +8994,24 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
                     f'{path}: declares textbox "{name}" but no source exposes that '
                     f'accessible name (aria-label, placeholder, or a <label> with that exact '
                     f'text); a getByLabel("{name}") lookup then resolves to nothing.'
+                )
+            if (
+                role in _TEXT_CONTROL_ROLES
+                and name.isascii()
+                and not re.search(r"[{}<>$]", name)
+                and not re.search(r"\d", name)
+                and not any(
+                    _text_control_name_present(text, name)
+                    for source_path, text in sources.items()
+                    if source_path.startswith("frontend/")
+                )
+            ):
+                missing.append(
+                    f'{path}: declares {role} "{name}" but no frontend source renders a '
+                    f'control whose accessible name is "{name}"; a getByRole({role!r}, '
+                    f'{{ name: "{name}" }}) lookup waits forever, and every scenario that '
+                    f'starts by finding this control fails. Render it verbatim as the '
+                    f'control text or aria-label.'
                 )
             if (
                 role == "heading"

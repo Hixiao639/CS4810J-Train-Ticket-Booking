@@ -1700,6 +1700,11 @@ def write_sections(architecture: dict[str, Any], digest: Digest, ask) -> Plan:
         except Exception as error:  # noqa: BLE001 - only provider-fatal errors abort the plan
             if type(error).__name__ == "FatalProviderError":
                 raise
+            # A reply cut off by the completion limit is retried in smaller batches so each
+            # section's source fits; a single-section batch falls back to the architecture body.
+            if type(error).__name__ == "IncompleteReply" and len(batch) > 1:
+                mid = len(batch) // 2
+                return run(batch[:mid]) + run(batch[mid:])
             return []
 
     workers = max(1, int(os.getenv("PLAN_WORKERS", "4")))

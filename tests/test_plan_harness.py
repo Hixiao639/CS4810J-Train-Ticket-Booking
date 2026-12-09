@@ -334,6 +334,51 @@ class PlanHarnessTest(unittest.TestCase):
         self.assertIn('aria-label="BookStack home"', joined_comp)
         self.assertIn('placeholder="Write your page content here..."', joined_comp)
 
+    def test_plan_contract_linter_flags_missing_button_control(self):
+        plan = Plan(
+            "demo",
+            "",
+            [
+                Section(
+                    "frontend/src/pages/Home.tsx",
+                    [],
+                    'Entry page. button "Take a note", button "Settings menu", '
+                    'button "Shanghai (上海)".',
+                )
+            ],
+        )
+        sources = {
+            "frontend/src/pages/Home.tsx": (
+                'export default function Home(){ return <header>'
+                '<button type="button" aria-label="Settings menu">gear</button>'
+                '</header>; }'
+            )
+        }
+        joined = "\n".join(verify_plan_contracts(plan, sources).get("frontend/src/pages/Home.tsx", []))
+        self.assertIn('button "Take a note"', joined)
+        # A control whose name the page exposes through aria-label is present.
+        self.assertNotIn('"Settings menu"', joined)
+        # A non-ASCII (data-driven station) name is never required verbatim in source.
+        self.assertNotIn("Shanghai", joined)
+
+    def test_plan_contract_linter_accepts_rendered_button_text(self):
+        plan = Plan(
+            "demo",
+            "",
+            [Section("frontend/src/pages/Home.tsx", [], 'Entry. button "Take a note", tab "Archived".')],
+        )
+        sources = {
+            "frontend/src/pages/Home.tsx": (
+                'export default function Home(){ return <div>'
+                '<button type="button">Take a note</button>'
+                '<span role="tab">{"Archived"}</span>'
+                '</div>; }'
+            )
+        }
+        self.assertNotIn(
+            "frontend/src/pages/Home.tsx", verify_plan_contracts(plan, sources)
+        )
+
     def test_plan_contract_linter_ignores_placeholder_aria_labels(self):
         bp = Plan(
             "demo",
