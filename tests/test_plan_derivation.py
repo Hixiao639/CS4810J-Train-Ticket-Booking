@@ -203,6 +203,27 @@ class DigestExtractionTest(unittest.TestCase):
             [("Note archived", "status"), ("Undo", "button"), ("Save draft", "button")],
         )
 
+    def test_digest_captures_prose_named_surfaces(self):
+        from appgen.planner import _extract_roles
+
+        text = (
+            "Password strength is a named region. Badge notification is the named status. "
+            "Profile navigation and Activity navigation are separate named navigation. "
+            "The selected-train information is a named region. "
+            "Breadcrumb and Subcategories are named regions."
+        )
+        self.assertEqual(
+            _extract_roles(text),
+            [
+                ("Password strength", "region"),
+                ("Badge notification", "status"),
+                ("Profile navigation", "navigation"),
+                ("Activity navigation", "navigation"),
+                ("Breadcrumb", "region"),
+                ("Subcategories", "region"),
+            ],
+        )
+
     def test_digest_inherits_ancestor_ui_contracts(self):
         # Module-level descriptions carry shared UI contracts that leaves must see.
         with tempfile.TemporaryDirectory() as directory:

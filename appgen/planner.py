@@ -75,7 +75,7 @@ TEMPLATE_OWNED = {
 
 # First line of `output/.arc/plan.md`; bump the format when the derivation changes so an
 # old cached plan cannot be replayed into the generator.
-PLAN_CACHE_MARKER = "# Derived plan (format 53): "
+PLAN_CACHE_MARKER = "# Derived plan (format 54): "
 
 
 @dataclass
@@ -163,6 +163,31 @@ _API_ROUTE_RE = re.compile(r"^/api/[A-Za-z0-9_/?:=&%.-]+$")
 # `"Save"(role=button)`, `"Note archived"(role=status)`. That annotation is the
 # requirement's own accessibility contract and outranks any role inference.
 _ROLE_ANNOTATION_RE = re.compile(r"[\"“]([^\"“”\n]{1,80})[\"”]\s*\(role=([a-z][a-z0-9-]*)\)")
+# Requirement prose also declares named surfaces without quotes or parentheses:
+# "Password strength is a named region", "Badge notification is the named status",
+# "Profile navigation and Activity navigation are separate named navigation",
+# "Breadcrumb and Subcategories are named regions". The phrase before "is/are ...
+# named <role>" names the surface; a two-name subject joined by "and" declares both.
+_PROSE_NAMED_ROLE_RE = re.compile(
+    r"(?<![A-Za-z0-9])([A-Z][A-Za-z0-9&/'-]*(?:\s+[A-Za-z0-9&/'-]+){0,5}?)"
+    r"\s+(?:is|are)\s+(?:a|an|the|its|distinct|separate|both)?\s*named\s+"
+    r"(regions?|statuses?|status|navigation|headings?|dialogs?|lists?|alerts?)\b"
+)
+_PROSE_NAMED_ROLES = {
+    "region": "region",
+    "regions": "region",
+    "status": "status",
+    "statuses": "status",
+    "navigation": "navigation",
+    "heading": "heading",
+    "headings": "heading",
+    "dialog": "dialog",
+    "dialogs": "dialog",
+    "list": "list",
+    "lists": "list",
+    "alert": "alert",
+    "alerts": "alert",
+}
 # Message-type descriptors that are not literal UI copy: "an empty-cart message", "a
 # success message", "no items message". Used to keep scenario "Then" clauses out of the
 # quoted-copy inventory.
@@ -172,7 +197,7 @@ _EMPTY_STATE_DESCRIPTOR_RE = re.compile(
 )
 
 
-def _extract_roles(text: str) -> list[tuple[str, str]]:
+def _annotation_roles(text: str) -> list[tuple[str, str]]:
     """Explicit `"Name"(role=x)` annotations, in first-seen order, deduped."""
     out: list[tuple[str, str]] = []
     for match in _ROLE_ANNOTATION_RE.finditer(text):
@@ -180,6 +205,33 @@ def _extract_roles(text: str) -> list[tuple[str, str]]:
         role = match.group(2)
         if name and (name, role) not in out:
             out.append((name, role))
+    return out
+
+
+def _extract_roles(text: str) -> list[tuple[str, str]]:
+    """Explicit role contracts the requirement states, in first-seen order, deduped.
+
+    Handles both `"Name"(role=x)` annotations and the prose form
+    `Name is a named region/status/navigation` (a subject joined by "and"
+    declares every part).
+    """
+    out = _annotation_roles(text)
+    for match in _PROSE_NAMED_ROLE_RE.finditer(text):
+        role = _PROSE_NAMED_ROLES[match.group(2).lower()]
+        subject = " ".join(match.group(1).split())
+        if subject.startswith("The "):
+            subject = subject[4:]
+        if "," in subject:
+            continue
+        annotated = {name.lower() for name, _ in out}
+        for part in re.split(r"\s+and\s+", subject):
+            name = part.strip()
+            if not name or not name[0].isupper() or not _plausible_control(name):
+                continue
+            if name.lower() in annotated:
+                continue  # an explicit "Name"(role=x) annotation is the contract
+            if (name, role) not in out:
+                out.append((name, role))
     return out
 
 
@@ -335,6 +387,21 @@ def digest_requirements(requirement_dir: Path) -> Digest:
                 walk(child, depth + 1)
 
     walk(document, 0)
+    # An explicit "Name"(role=x) annotation anywhere in the document is the requirement's
+    # own accessibility contract; a prose "Name is a named region" phrase that names the
+    # same surface with a different role is the looser statement, so it loses.
+    explicit: dict[str, str] = {}
+    for req in digest.requirements:
+        for name, role in _annotation_roles(req.text):
+            explicit.setdefault(name.lower(), role)
+    for req in digest.requirements:
+        kept: list[tuple[str, str]] = []
+        for name, role in req.roles:
+            if explicit.get(name.lower(), role) != role:
+                continue
+            if (name.lower(), role) not in {(n.lower(), r) for n, r in kept}:
+                kept.append((name, role))
+        req.roles = kept
     # Dedupe page image refs.
     for page, refs in digest.pages.items():
         digest.pages[page] = list(dict.fromkeys(refs))
