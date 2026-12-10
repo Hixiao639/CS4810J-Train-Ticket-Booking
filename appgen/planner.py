@@ -219,8 +219,8 @@ def _extract_roles(text: str) -> list[tuple[str, str]]:
     for match in _PROSE_NAMED_ROLE_RE.finditer(text):
         role = _PROSE_NAMED_ROLES[match.group(2).lower()]
         subject = " ".join(match.group(1).split())
-        if subject.startswith("The "):
-            subject = subject[4:]
+        if subject.startswith("The ") and subject[4:5].islower():
+            continue  # "The selected-train information": a common noun, not a UI name
         if "," in subject:
             continue
         annotated = {name.lower() for name, _ in out}
