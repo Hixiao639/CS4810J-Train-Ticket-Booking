@@ -7132,6 +7132,11 @@ def _unresolved_frontend_import_issues(sources: dict[str, str]) -> dict[str, lis
             target = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec))
             if any(target + suffix in known for suffix in candidates):
                 continue
+            # TS ESM style: `from "../api.js"` resolves to `api.ts` under node16 resolution.
+            if target.endswith(".js") and target[:-3] + ".ts" in known:
+                continue
+            if target.endswith(".jsx") and target[:-4] + ".tsx" in known:
+                continue
             issues.setdefault(path, []).append(
                 f'{path}: imports "{spec}" but no planned or template file resolves to '
                 f"{target}*. The generated bundle fails to build (vite cannot resolve the "
