@@ -9046,6 +9046,24 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
                 elif message not in diagnostics.setdefault(owner, []):
                     diagnostics[owner].append(message)
             if (
+                role == "navigation"
+                and name.isascii()
+                and not re.search(r"[{}<>$]", name)
+                and not re.search(r"\d", name)
+                and 2 <= len(name) <= 40
+                and not any(
+                    name in text
+                    for source_path, text in sources.items()
+                    if source_path.startswith("frontend/")
+                )
+            ):
+                missing.append(
+                    f'{path}: the plan declares navigation "{name}" but no frontend source '
+                    f'renders a landmark with that accessible name; render '
+                    f'`<nav aria-label="{name}">` verbatim so a navigation lookup by that name '
+                    f'resolves instead of waiting for a landmark that never mounts.'
+                )
+            if (
                 role == "heading"
                 and name.endswith((":", "."))
                 and not re.search(r"[{}<>$]", name)

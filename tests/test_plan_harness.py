@@ -381,6 +381,35 @@ class PlanHarnessTest(unittest.TestCase):
         # A non-ASCII (data-driven station) name is never required verbatim in source.
         self.assertNotIn("Shanghai", joined)
 
+    def test_plan_contract_linter_flags_missing_navigation_landmark(self):
+        plan = Plan(
+            "demo",
+            "",
+            [
+                Section(
+                    "frontend/src/pages/Catalog.tsx",
+                    [],
+                    'Required: navigation "Breadcrumb", navigation "Pagination", '
+                    'navigation "Global navigation".',
+                )
+            ],
+        )
+        sources = {
+            "frontend/src/components.tsx": (
+                'export function Layout(){ return <nav aria-label="Global navigation">Home</nav>; }'
+            ),
+            "frontend/src/pages/Catalog.tsx": (
+                "export default function Catalog(){ return <main><p>Catalog</p></main>; }"
+            ),
+        }
+        joined = "\n".join(
+            verify_plan_contracts(plan, sources).get("frontend/src/pages/Catalog.tsx", [])
+        )
+        self.assertIn('navigation "Breadcrumb"', joined)
+        self.assertIn('navigation "Pagination"', joined)
+        # A landmark rendered in a shared layout file satisfies the page's contract.
+        self.assertNotIn("Global navigation", joined)
+
     def test_plan_contract_linter_attributes_global_control_to_layout(self):
         plan = Plan(
             "demo",
