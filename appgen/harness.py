@@ -8943,6 +8943,7 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
     # plan tells to leave global header controls alone.
     layout_owner = "frontend/src/components.tsx"
     layout_body = next((s.body for s in plan.sections if s.path == layout_owner), "")
+    plan_text = plan.shared + "\n" + "\n".join(section.body for section in plan.sections)
     for section in plan.sections:
         path = section.path
         if path in TEMPLATE_OWNED or path not in sources:
@@ -9024,6 +9025,10 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
                 and name.isascii()
                 and not re.search(r"[{}<>$]", name)
                 and not re.search(r"\d", name)
+                # A name the plan's seed JSON carries as a record field is data the page
+                # renders from the row, not a fixed control label it must spell out.
+                and not re.search(rf'"[\w.-]+"\s*:\s*"{re.escape(name)}"', plan_text)
+                and not re.search(rf"(?m)^\s*\d+\.\s*`?{re.escape(name)}`?\s*[—-]", plan_text)
                 and not any(
                     _text_control_name_present(text, name)
                     for source_path, text in sources.items()

@@ -410,6 +410,33 @@ class PlanHarnessTest(unittest.TestCase):
         # A landmark rendered in a shared layout file satisfies the page's contract.
         self.assertNotIn("Global navigation", joined)
 
+    def test_plan_contract_linter_skips_seeded_record_names(self):
+        plan = Plan(
+            "demo",
+            "",
+            [
+                Section(
+                    "frontend/src/pages/Home.tsx",
+                    [],
+                    "Seed prerequisites (prepared before this scenario):\n"
+                    "1. `How does React state update?` — body text.\n"
+                    "2. `SO Python Unanswered Recent` — saved filter.\n"
+                    'Required: button "How does React state update?", '
+                    'button "SO Python Unanswered Recent".',
+                )
+            ],
+        )
+        sources = {
+            "frontend/src/pages/Home.tsx": (
+                "export default function Home(){ return <main><p>Home</p></main>; }"
+            )
+        }
+        joined = "\n".join(
+            verify_plan_contracts(plan, sources).get("frontend/src/pages/Home.tsx", [])
+        )
+        self.assertNotIn("How does React state update?", joined)
+        self.assertNotIn("SO Python Unanswered Recent", joined)
+
     def test_plan_contract_linter_attributes_global_control_to_layout(self):
         plan = Plan(
             "demo",
