@@ -437,6 +437,39 @@ class PlanHarnessTest(unittest.TestCase):
         self.assertNotIn("How does React state update?", joined)
         self.assertNotIn("SO Python Unanswered Recent", joined)
 
+    def test_plan_contract_linter_flags_unresolved_relative_import(self):
+        plan = Plan(
+            "demo",
+            "",
+            [
+                Section("frontend/src/pages/ShelfDetail.tsx", [], "Page."),
+                Section("frontend/src/pages/Home.tsx", [], "Page."),
+                Section("frontend/src/App.tsx", [], "Page."),
+            ],
+        )
+        sources = {
+            "frontend/src/pages/ShelfDetail.tsx": (
+                'import { ConfirmDeleteDialog } from "../ConfirmDeleteDialog";\n'
+                "export default function ShelfDetail(){ return <div/>; }"
+            ),
+            "frontend/src/pages/Home.tsx": (
+                'import { Layout } from "../components";\nimport { api } from "../api";\n'
+                "export default function Home(){ return <div/>; }"
+            ),
+            "frontend/src/App.tsx": (
+                'import { Layout } from "./components";\nimport { request } from "./http";\n'
+                "export default function App(){ return <div/>; }"
+            ),
+            "frontend/src/components.tsx": "export function Layout(){ return <div/>; }",
+            "frontend/src/api.ts": "export const api = {};",
+        }
+        diags = verify_plan_contracts(plan, sources)
+        shelf = "\n".join(diags.get("frontend/src/pages/ShelfDetail.tsx", []))
+        self.assertIn("ConfirmDeleteDialog", shelf)
+        # Planned and template modules resolve, so they are never flagged.
+        self.assertNotIn("imports", "\n".join(diags.get("frontend/src/pages/Home.tsx", [])))
+        self.assertNotIn("imports", "\n".join(diags.get("frontend/src/App.tsx", [])))
+
     def test_plan_contract_linter_attributes_global_control_to_layout(self):
         plan = Plan(
             "demo",
@@ -510,6 +543,9 @@ class PlanHarnessTest(unittest.TestCase):
         sources = {
             "frontend/src/store.tsx": store,
             "frontend/src/pages/Home.tsx": page,
+            "frontend/src/components.tsx": (
+                "export function Layout({ children }: { children: any }) { return <>{children}</>; }\n"
+            ),
             "frontend/src/App.tsx": (
                 'import { Layout } from "./components";\nimport Home from "./pages/Home";\n'
                 "export function App() { return <Layout><Home /></Layout>; }\n"

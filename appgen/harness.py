@@ -7089,6 +7089,59 @@ def _route_pattern_re(pattern: str) -> re.Pattern[str]:
     return re.compile("^" + rebuilt + "/?$")
 
 
+_TEMPLATE_FRONTEND_FILES = frozenset(
+    {
+        "frontend/src/http.ts",
+        "frontend/src/main.tsx",
+        "frontend/src/router.tsx",
+        "frontend/src/style.css",
+    }
+)
+_NON_CODE_IMPORT_SUFFIXES = (
+    ".css",
+    ".scss",
+    ".svg",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".ico",
+    ".json",
+)
+
+
+def _unresolved_frontend_import_issues(sources: dict[str, str]) -> dict[str, list[str]]:
+    """A relative import of a file neither the plan nor the template provides breaks the build."""
+    issues: dict[str, list[str]] = {}
+    known = set(sources) | _TEMPLATE_FRONTEND_FILES
+    candidates = ("", ".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js", "/index.jsx")
+    for path, src in sources.items():
+        if not (path.startswith("frontend/src/") and path.endswith((".ts", ".tsx"))):
+            continue
+        imports = {
+            match.group(1)
+            for pattern in (
+                r"""(?:from\s+|import\s*\(\s*|import\s+)["'](\.[^"']+)["']""",
+            )
+            for match in re.finditer(pattern, src)
+        }
+        for spec in sorted(imports):
+            if spec.split("?")[0].endswith(_NON_CODE_IMPORT_SUFFIXES):
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), spec))
+            if any(target + suffix in known for suffix in candidates):
+                continue
+            issues.setdefault(path, []).append(
+                f'{path}: imports "{spec}" but no planned or template file resolves to '
+                f"{target}*. The generated bundle fails to build (vite cannot resolve the "
+                f'module), so every page importing this file never mounts. Define the module '
+                f"under `frontend/src/` as a planned section, or move the code it needs into "
+                f"this file."
+            )
+    return issues
+
+
 def _unrouted_navigation_issues(sources: dict[str, str]) -> dict[str, list[str]]:
     """A ``navigate(...)`` to a path ``App.tsx`` never routes lands on the not-found branch.
 
@@ -9125,6 +9178,8 @@ def verify_plan_contracts(plan, sources: dict[str, str]) -> dict[str, list[str]]
             for message in _esm_require_issues(src):
                 diagnostics.setdefault(path, []).append(f"{path}: {message}")
 
+    for path, messages in _unresolved_frontend_import_issues(sources).items():
+        diagnostics.setdefault(path, []).extend(messages)
     for path, messages in _region_role_issues(plan, sources).items():
         diagnostics.setdefault(path, []).extend(messages)
     for path, messages in _named_surface_issues(plan, sources).items():
