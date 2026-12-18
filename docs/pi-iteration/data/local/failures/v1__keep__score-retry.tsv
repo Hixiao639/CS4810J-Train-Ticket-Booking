@@ -1,0 +1,4 @@
+spec	title	status	category	location	error
+REQ-2.4.spec.ts	REQ-2.4: Archive a note into its separate list	timedOut	getByRole('status', { name: 'Note archived', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.4.spec.ts	REQ-2.4: Undo archiving	timedOut	getByRole('status', { name: 'Note archived', exact: true })		"Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed || Tearing down ""context"" exceeded the test timeout of 10000ms."
+REQ-2.4.spec.ts	REQ-2.4: Unarchive the selected note	timedOut	getByRole('status', { name: 'Note archived', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

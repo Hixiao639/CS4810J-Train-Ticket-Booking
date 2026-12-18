@@ -1,0 +1,4 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Browse Men and return with logo	failed	getByRole('heading', { name: 'Popular Products', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.1.spec.ts	REQ-4.1: Inspect cart row and totals	timedOut	getByRole('row', { name: 'Hummingbird cart t-shirt', exact: true }).getByRole('img', { name: 'Hummingbird cart t-shirt',		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-5.5.spec.ts	REQ-5.5: Inspect completed order and continue shopping	failed	getByRole('heading', { name: 'Popular Products', exact: true })		Error: expect(locator).toBeVisible() failed

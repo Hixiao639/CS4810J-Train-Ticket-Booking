@@ -1,0 +1,194 @@
+[
+  {
+    "task": "arc-bench-lite--12306",
+    "expected": 49,
+    "collected": 49,
+    "catalog_count_matches": true,
+    "suite_sha256": {
+      "REQ-1.1.1.spec.ts": "9627749dd74fb721325ad146faabc05f3e71614188fc29ab3e482cb1bab5417a",
+      "REQ-1.1.2.spec.ts": "64ec8d7a9e5a8ba4dde7c24af0dbd8c7018371d0da2597d071ac0a814392ebdb",
+      "REQ-1.2.spec.ts": "ac232f32466b066837d6c5bdbc48f7c88266f585deecfde32b42e61d7180f778",
+      "REQ-2.1.1.spec.ts": "577fb8e5d28598ac96b488088d5ed1558c89d2e751cacfb56349c7995b6adc21",
+      "REQ-2.1.2.spec.ts": "10b730bcf7c50a8167a4e6ee14090023e7581e5fd07ef62906dfb5968e3f6916",
+      "REQ-2.1.3.spec.ts": "96c8ee9a00e36df745b7a7f84196f9d42b2229b08a0c4261418b50aec412958c",
+      "REQ-2.2.spec.ts": "97905248361a3b588f41e440f251f08068c8f1d86c397c7c1c04c337c2b004b8",
+      "REQ-2.3.1.spec.ts": "311b4012a833b8a8af3f4ad99d6481025b05c53466fa4c9b0a01fd80ce6acbf1",
+      "REQ-2.3.2.spec.ts": "a70fc8d1baa5906aeba55343bce865836ef772faafb6ac7ab88e8407a9768def",
+      "REQ-2.4.1.spec.ts": "15bd3962b902cfa43b1482c85069ffbf7c664d8723dc692fddfa108fc900dc41",
+      "REQ-2.5.1.spec.ts": "3e8a6079c2a1affb79c968582378febbb5eb869c944c263d6043e14ce6e8d306",
+      "REQ-2.6.1.spec.ts": "15648808acdbffcbb8a25b3006bd664610427f718e6fab60508c2a36b9974e6b",
+      "REQ-2.7.spec.ts": "a594d74006427e542bca85b3383ed59012a4674adeec4182c36c3870565d8ed8",
+      "REQ-3.1.1.spec.ts": "7c03b2221fe3fd2259e702af684cfd1850d36be965d9de3726f6864b67d75ea4",
+      "REQ-3.1.2.spec.ts": "e029c92e6b4ca01d500e63de756fa4959f99eb8bce9ba0b6695270f9129c9dbc",
+      "REQ-3.2.1.spec.ts": "13512a0b6744362f1632cbad5007fb4951011822b7579c2b94268bebfbbfffa4",
+      "REQ-3.3.1.spec.ts": "36b468d1e3822ea911c1101ac282476da8f23c430eaafcddf966b3f601282da3",
+      "REQ-3.3.2.spec.ts": "01034ccf2f4390447a040c717988112d8e9a84e953cab5b7101a77712e3687ef",
+      "REQ-3.3.3.spec.ts": "555f450d864d54621c3c24a9577c2201914d090fd213dee6feac7931b6b4a7d5",
+      "REQ-4.1.spec.ts": "f23054f2555b0b72917f332b4cb22f348dcc8954b1bb73ae18d5e9cdf8636233",
+      "REQ-4.2.spec.ts": "0a86a790339485034268d6e8a6ce17a76b2520a717e33b624d0500fa0a3934ad",
+      "REQ-5.1.1.spec.ts": "032685f0df73ba1e978066e14621787a37c054b8e7717c6a5311122b1d51ca12",
+      "REQ-5.1.2.spec.ts": "dafa2ece34ddeceb5a47f97dd185182a2a9e347e83f8e1ace1686f12820d053c",
+      "REQ-5.1.3.1.spec.ts": "cd3e5c41ea35915ae1b7a50aea65670882b74961d5cfbdc8ad5f98708916540d",
+      "REQ-5.2.1.spec.ts": "aeeb9d32cd4cd52baaa535362a00229a07b8269900fde0050094dd00d03d84be",
+      "REQ-5.2.2.spec.ts": "3b7c3f9fb3ce48aa7bd0bf86939a11d7831412b80fda59377773b6f88504f149",
+      "REQ-5.2.3.1.spec.ts": "3727493c2be8c60bb52091ebe25f279723856ef99bb9ceb43c710a2a8f50fca2",
+      "REQ-5.2.3.2.spec.ts": "c7c2f5af26a239922ce256e821aef85416a4b22243c5a91fe530702cbafb5e29",
+      "REQ-5.3.spec.ts": "1aa0977ac177b46c683b8521e40044c8321406043c3f2a327fd55031efa711d6",
+      "REQ-5.4.spec.ts": "87ed1a8188422940d27a0e063772b5e5f6cc62c97e841baba1bbf011e1f133d0",
+      "REQ-5.5.spec.ts": "dc8daa94e66cd5a1a8be45cc484fe54a61ca94cabdf4c71001275eefb872f2c2",
+      "fixtures/case-accounts.ts": "f4e95413ce467d0398da7b9aec5376f2b30c5b64e5dccbd1603deb313eaccc9c",
+      "fixtures/data.ts": "77274ca07a1b9c6b4b6c2edbd67bee185bdf6085a2847aec5952074b1b83f83a",
+      "fixtures/test.ts": "27aa2e4e986725178272698a6ac73a3faa02199a724ecb6d67873f8cb682e19b",
+      "helpers.ts": "e2b602187fd209f889ffbe4cb44c53faf3c847b24e92fe48ccbbeb2475a7dd90"
+    },
+    "suite_source": {
+      "catalog_url": "https://arc-bench.com/api/requirements/arc-bench-lite--12306/tests?catalog=competition"
+    }
+  },
+  {
+    "task": "arc-bench-lite--ctrip",
+    "expected": 50,
+    "collected": 50,
+    "catalog_count_matches": true,
+    "suite_sha256": {
+      "REQ-1.1.spec.ts": "b0674ee8f398a4b16899da5708a786c55f7662f44a8e1c0dfdf22059f9a81866",
+      "REQ-1.2.spec.ts": "0ae06974ce02ae99bd6bd46ef38fe400997d835022ac3930dee3d6e61a4fe5fd",
+      "REQ-1.3.spec.ts": "529befaa33c9b9fc08e685630a0421dbcd78b913dba5b9e3c8fe4fcc6db6a89d",
+      "REQ-1.4.spec.ts": "8c6b5eec8fe806a9a90998aab01c6b2d5e4eb7dbf01a009c7164516168f97f4a",
+      "REQ-2.1.spec.ts": "140308909f9ff321596520746a0d9967167f335687eeab54bf039de45ac83f2a",
+      "REQ-2.10.spec.ts": "62f08974eaeac87b01c8f60417df8b72cf5e8385bfae8b1175fe396d9494a55c",
+      "REQ-2.11.spec.ts": "ec7c7df2997bfd9b77c2fdffaba220db2417a4057339f846b9248e6a2b0df726",
+      "REQ-2.12.spec.ts": "ab771b55f678aa7b45b774b60df20caf6d6172f841e16655260e2dad8093be74",
+      "REQ-2.13.spec.ts": "0e0072ccd7a47d9d5695f6cc7783f076f7efc08b54ef53bf52e308b0ae7f5354",
+      "REQ-2.14.spec.ts": "008d297f93f50d54826d7136c0a7d47df13204b123e5f64531dd2f966a6f4430",
+      "REQ-2.2.spec.ts": "0ac1bd92699f62b1b46ccb35858afabe6dbd1abbb5e6e56b16fa72e0fc7ae7c4",
+      "REQ-2.3.spec.ts": "bbcd1be206f137aef56c82eb5e31c5021ac7a046483eb9094750674f2ab67e69",
+      "REQ-2.4.spec.ts": "fa178de1bcc793225bf79e0452e31fe052208b6743261bc4eb56aa719be6786e",
+      "REQ-2.5.spec.ts": "ec27c9ce47dd0cba5f5362a1b2721bcadfc12633bb084360bf4bf3734e79cdfe",
+      "REQ-2.6.spec.ts": "970806d4c59860680e2a8add450d485a4eed8ebaa39e34858a3090216de2ba73",
+      "REQ-2.7.spec.ts": "50c4d03b7abedda2eb8cb1c182f17573e62f5582c4e36bfb6227cc991d13a602",
+      "REQ-2.8.spec.ts": "409742244797c121f7eefaba00934dcd80937a0ec75ae086410817d14b87b86c",
+      "REQ-2.9.spec.ts": "2c36d74fc591328312013936d1490c38136d6622e3290afebf048c458536e9bf",
+      "REQ-3.1.spec.ts": "6bf1400ed18b21a8241d0d8a964b18e0b01adb083e5bd6bc51490e162ca74c0b",
+      "REQ-3.2.spec.ts": "7ed36769ac77e988564e02b0d55fd8ca3c2fc90f3d96c0601a7fb46475ce33bb",
+      "REQ-3.3.spec.ts": "0a8cb8b3592420cf2217e2c7e8967545c5fc013a412de1e10b37f89d5d09eb98",
+      "REQ-3.4.spec.ts": "b20697dcfd678a46dbf63131434393abe21d7032d4e7d56667b88bd7275f4d59",
+      "REQ-3.5.spec.ts": "02d926c2ff8e32964dc048af9bfd1b0a8741a76a37465313cbbbd590a7c7a42b",
+      "REQ-3.6.spec.ts": "60e51befaaef557c5f8a368de13203f8c9b42cd606b971cb4646107be4dea954",
+      "REQ-3.7.spec.ts": "6c76649849ea7c52b231dba2944798c7b832d37206494115d8e2725ebecc5a06",
+      "REQ-3.8.spec.ts": "953c89be90f7a93890248f2b9fb291b4d3c752a034fe49cf800d0163aaad5a1e",
+      "REQ-4.1.spec.ts": "b101f443548d9fa6660bc75df8c006b3e88e37e66af1552ca6c282c546cf9a68",
+      "REQ-4.2.spec.ts": "86c81959a6d51bb171f0880fa5916a7184f71351b0678120d96cf328d54dea2d",
+      "REQ-4.3.spec.ts": "f47a72a7769525dd03d108665b40e026e08a60a2dc81455e3a0b847dff7a9756",
+      "REQ-4.4.spec.ts": "7b840572e700e6d99b5e8bb05d3cb0f9cefd658a8148988bfb760406174350d9",
+      "REQ-4.5.spec.ts": "0e9b3c3f7e3b7a5e01aa91709529e4c573f73ffb2984bbd83191751039cca9ee",
+      "REQ-4.6.spec.ts": "9acbb0248681f3b6511c7383de420b2ff17b710b49b0716be8083154374159d8",
+      "fixtures/data.ts": "a815ad74ec1157ed8594f783940a92e6e0570f94005aebe03f9a1990a860dd9e",
+      "helpers.ts": "a866a3b34c70ec2e106e9d547aff64a2b8601668ff588a8c1163256d5f95f640"
+    },
+    "suite_source": {
+      "catalog_url": "https://arc-bench.com/api/requirements/arc-bench-lite--ctrip/tests?catalog=competition"
+    }
+  },
+  {
+    "task": "arc-bench-lite--prestashop",
+    "expected": 32,
+    "collected": 32,
+    "catalog_count_matches": true,
+    "suite_sha256": {
+      "REQ-1.1.spec.ts": "2271306c36ca5c40defa158d57e8c66aecfc10f5cbd46d2020043584175dc823",
+      "REQ-2.1.spec.ts": "e13a9e4ce4b11c50648b9cd4727b5599abc69fae760c754c4b83a79779b7b504",
+      "REQ-3.1.spec.ts": "7068e5b848c56c65cf244935288ece859a5c712770ed74c1fcfdfb100971e559",
+      "REQ-3.2.spec.ts": "60afdb0a32991bc90d35ad78e4148c93658571310ba44b77ff17cc31ad61fc99",
+      "REQ-3.3.spec.ts": "2e4b305a91a99eadce7247c774fe3d13d6ef5abcdf81a002b126ceca8ef9babb",
+      "REQ-3.4.spec.ts": "e2c5900059470218ceac47108e17e97747dbffa0d9625cc7d477c7485ca6f857",
+      "REQ-4.1.spec.ts": "4df02d2a963e5e9c0407b975fec0ab9a8fdf47e7d60bec45b8898dd411a41d4b",
+      "REQ-4.2.spec.ts": "3c4e0bad843d30c1fb38aa50e0d42621eba6a17a35013e4729c138bbadfbd704",
+      "REQ-4.3.spec.ts": "b165e5718c6d8fc9711d889e911d0469f774dd35fe1bf81dfc348ea81df68d43",
+      "REQ-4.4.spec.ts": "f2584df18bdca8ee53d46eb8e143aa7b842e38d8984fff0d19a885c2d6e06214",
+      "REQ-4.5.spec.ts": "2bbb93533a73d06c29bae99385346f81f71c12955a281b4663c0054d99e9c261",
+      "REQ-5.1.spec.ts": "21ffe8addd76e739fa0843435ed6195127d0f902a08ee06a1f750c5ba71c23b0",
+      "REQ-5.2.spec.ts": "e16ab203991cf204bcf734aaae9a1e21c99afb6d97a7e0635571b535657cb23a",
+      "REQ-5.3.spec.ts": "c612342b5faa61b88a9ce0def62822744656210654a5b1649a1e95f6ac6beb91",
+      "REQ-5.4.spec.ts": "692e98612a6ccbe6c77a9dc500afb13bb5195bb09c8294db8800645c00264f7a",
+      "REQ-5.5.spec.ts": "cd0ab6d2c9094bcbfdfde601aca3e51d132f33c2d63e5536ad9e4b52216ef608",
+      "REQ-6.1.spec.ts": "f4a2d7072153a24d37830d2a58b879d3c7a451980e2255a8f77072a81c8921f0",
+      "REQ-7.1.spec.ts": "13cc2e8ca2767c4e9f8d49455e8090e7ecc9162e97dcfa7afae042b1bb92ebe2",
+      "REQ-7.2.spec.ts": "5416ff6f9bb20fa88952d9f7f245b586e1b114fa43ddaf2ac161317ac92739a8",
+      "fixtures/case-accounts.ts": "c775af24badff5bf204f2064dca654713617709f026af39c0bf4f8ee80185158",
+      "helpers.ts": "ea9afcd4129e2ed66aa8b45373bb8ecc3e42514c35a7d5fdd7ef661eb3128f37"
+    },
+    "suite_source": {
+      "catalog_url": "https://arc-bench.com/api/requirements/arc-bench-lite--prestashop/tests?catalog=competition"
+    }
+  },
+  {
+    "task": "arc-bench-lite--stackoverflow",
+    "expected": 28,
+    "collected": 27,
+    "catalog_count_matches": false,
+    "suite_sha256": {
+      "REQ-1.1.spec.ts": "c4040655fb3bd3a4b21b5168bc43f980b8b71e60537fc93e31f54e2ffb058089",
+      "REQ-2.1.spec.ts": "fe07d585eb418924e3b561566c0142dca4e6b1ae82b72b2e6089aa0fd444f502",
+      "REQ-2.2.spec.ts": "8c264a323ed5d4ab45df05dfe1976ed5073255e6c16d6d1c8dc3fea3f0bfba0d",
+      "REQ-3.1.spec.ts": "67ee6082d353a9f7b8fb6de1cf9d5b367fa9efb1cc9684b2c1c300b193f1e91e",
+      "REQ-3.2.spec.ts": "80e9e242fe6cee8e415c077e3b105a33427c043c307b417bacfd73cfabf9c087",
+      "REQ-3.3.spec.ts": "2162330a9207e8ccb5a4c42dc0064ffc47887ca0fbab31f477c8524cf14a219e",
+      "REQ-3.4.spec.ts": "0ed0f005a25e3170f552dffaa58a67be4671e51c673ac2f2150cfbca82e9f49d",
+      "REQ-3.5.spec.ts": "52481fdedfb26b1fc2c716da8c5ccab9a80eebe645d5ed935d14e1f33920c8ff",
+      "REQ-3.6.spec.ts": "d5b8a9ea9c3cc53a05dc4cf01f794191c0c8a64ec92c603834b4e18431feea7c",
+      "REQ-3.7.spec.ts": "35bbf4a3e745a7052905ec559ffd1328cebd3942c324898a48e7c73034c3d717",
+      "REQ-4.1.spec.ts": "e90d738047f376fe15bf62cf1594f802a0a8006e4bca0293b953d47115025d4b",
+      "REQ-4.2.spec.ts": "c3661a7579afca1cb3d36d2387b68ee42195031ea6ef329eb00b3dd7068297cd",
+      "REQ-4.3.spec.ts": "21297448108edebbb20f47a7510988dcb375eb9a718e76896560d7048cb1d0d7",
+      "REQ-5.1.spec.ts": "0f432b3a671b0bdc3bbb146922a935d54217488cdda8ee19088d7202f93d32e4",
+      "REQ-5.2.spec.ts": "e3f7f2884280bb32386750e5e30eb483982f00fdab98491c62554cacad1c117f",
+      "REQ-5.3.spec.ts": "f338ae258d47e19a84ee046facfe2a42198bfba5c940b197f7717eead61ba735",
+      "REQ-6.1.spec.ts": "9f8a6a83b9510efc4421a3a23c1bf29c48b4fe0f74316d5b78cb0ba6d5eefff7",
+      "fixtures/data.ts": "70c252cc825421f9c5848e3223ecd035542f8ba4b1e238332c9201eebca25a58",
+      "helpers.ts": "bf0690402cb8611b25bec5fe4a229c40f07f137160722c5723b6183358240ffb"
+    },
+    "suite_source": {
+      "catalog_url": "https://arc-bench.com/api/requirements/arc-bench-lite--stackoverflow/tests?catalog=competition"
+    }
+  },
+  {
+    "task": "arc-bench-lite--bookstack",
+    "expected": 12,
+    "collected": 12,
+    "catalog_count_matches": true,
+    "suite_sha256": {
+      "REQ-1.1.spec.ts": "f1452ddfc8b196c9f07782fda2df71c225e1517bc77d36daa7884cd6315b03cc",
+      "REQ-2.1.spec.ts": "c96abdad2dcd1c318720fed5b78ab5f542e754fb567bd5e19903c9c034914978",
+      "REQ-2.2.spec.ts": "fe5d8404b5cd02cac0d87f5347cfd01c6945c073633b91450dc4f5f232cba025",
+      "REQ-2.3.spec.ts": "075262f46c8a2de057b13883b9213067d1f68faec5aaae4ecdcadd8a9d71dc07",
+      "REQ-2.4.spec.ts": "c50b67c0cafa3f89968eb78f2b323e758d11d9bca478e8ea07b9208244e4dbcd",
+      "REQ-2.5.spec.ts": "0d1fe607109413fbe09c31acd7c2626e52d1338639fcb28558ad35c11ae0308e",
+      "REQ-3.1.spec.ts": "6f2344941a481771cf2ac5197f0160b2fbc932a05336855b1f187f14b1a35326",
+      "REQ-3.2.spec.ts": "0f215036449ad181b35b1e7c4fa1816d7917c0bd5ed7a48e0e133ed6617965c7",
+      "helpers.ts": "bea7d8988f3fcda39719f42af5b4c03a6aa476fb5489613b45e462b78419a8ed"
+    },
+    "suite_source": {
+      "catalog_url": "https://arc-bench.com/api/requirements/arc-bench-lite--bookstack/tests?catalog=competition"
+    }
+  },
+  {
+    "task": "arc-bench-lite--keep",
+    "expected": 11,
+    "collected": 11,
+    "catalog_count_matches": true,
+    "suite_sha256": {
+      "REQ-1.1.spec.ts": "8c4ee2327d712ad3c3236c184ff20a57fed39873244687ecbfd95dd399a015ad",
+      "REQ-2.1.spec.ts": "9312cd04b93d697039b5802aaf1b34ff6e355b88dda01d23f28e0138302921f5",
+      "REQ-2.2.spec.ts": "1cd685500de28b5dcd68b3b80355ad1f3b6bf1f159cbc397a05c82bb61452c16",
+      "REQ-2.3.spec.ts": "44a624abc682fc4a138de758cfdcd809b752c97522005b3e5a90d6fc530bd6a7",
+      "REQ-2.4.spec.ts": "dc04a70630c6629c35cb56640e15b430e0b7f38e711588564e41f5c260e31bdf",
+      "REQ-2.5.spec.ts": "c40ed998a1642f33c4746fb168c109b2f9a27d25dbc8bec14eebe5439654f134",
+      "fixtures/data.ts": "82a49539a383b9157cc6b43a407bf07d5521a88c58a1940decd590c8681b2738",
+      "helpers.ts": "27c7e4e0da7e8f2bfc91ff5451a1281475945b4e1a62ea3388e5a6f5ec38415b"
+    },
+    "suite_source": {
+      "catalog_url": "https://arc-bench.com/api/requirements/arc-bench-lite--keep/tests?catalog=competition"
+    }
+  }
+]

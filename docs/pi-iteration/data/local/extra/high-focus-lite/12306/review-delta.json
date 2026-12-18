@@ -1,0 +1,10 @@
+[
+  {
+    "task": "12306",
+    "collected": 49,
+    "before_passed": 41,
+    "after_passed": 41,
+    "recovered": [],
+    "regressed": []
+  }
+]

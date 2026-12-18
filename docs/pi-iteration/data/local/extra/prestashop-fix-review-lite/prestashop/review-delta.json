@@ -1,0 +1,53 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 13,
+    "after_passed": 19,
+    "recovered": [
+      [
+        "REQ-3.2.spec.ts",
+        25,
+        5,
+        "REQ-3.2: Reject quantity exceeding stock",
+        "chromium"
+      ],
+      [
+        "REQ-3.3.spec.ts",
+        5,
+        5,
+        "REQ-3.3: Add default product",
+        "chromium"
+      ],
+      [
+        "REQ-4.3.spec.ts",
+        5,
+        5,
+        "REQ-4.3: Return to browsing",
+        "chromium"
+      ],
+      [
+        "REQ-4.4.spec.ts",
+        5,
+        5,
+        "REQ-4.4: Edit cart quantity directly",
+        "chromium"
+      ],
+      [
+        "REQ-6.1.spec.ts",
+        6,
+        5,
+        "REQ-6.1: Open sign-in entry",
+        "chromium"
+      ],
+      [
+        "REQ-6.1.spec.ts",
+        12,
+        5,
+        "REQ-6.1: Reveal password and sign in",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

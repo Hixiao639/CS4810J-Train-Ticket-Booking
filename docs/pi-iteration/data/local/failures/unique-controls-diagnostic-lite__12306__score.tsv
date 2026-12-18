@@ -1,0 +1,3 @@
+spec	title	status	category	location	error
+REQ-5.1.2.spec.ts	REQ-5.1.2: Inspect selected train and availability	timedOut	getByRole('region', { name: 'Train Information', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed
+REQ-5.3.spec.ts	REQ-5.3: Show consistent payment and running countdown	timedOut	getByText('Seats are locked, Time remained to complete your payment:')		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

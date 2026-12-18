@@ -1,0 +1,12 @@
+spec	title	status	category	location	error
+REQ-2.2.spec.ts	REQ-2.2: Show matching trains and preserve criteria	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.2.spec.ts	REQ-2.2: Reject empty From	failed	getByRole('button', { name: 'Beijing (北京)', exact: true })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Beijing (北京)', exact: true }) resolved to 2 elements:
+REQ-2.3.2.spec.ts	REQ-2.3.2: Show no direct trains	failed	getByText('_ results', { exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-2.4.1.spec.ts	REQ-2.4.1: Change date using date picker	failed	getByRole('button', { name: '_-_-_', exact: true })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: '2026-07-22', exact: true }) resolved to 2 elements:
+REQ-2.5.1.spec.ts	REQ-2.5.1: Toggle Departure Time sorting	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.6.1.spec.ts	REQ-2.6.1: Restrict train type	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.6.1.spec.ts	REQ-2.6.1: Filter Other train types	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.6.1.spec.ts	REQ-2.6.1: Restore all train types	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-4.2.spec.ts	REQ-4.2: Add passenger with durable identity	failed	getByText('Passenger added successfully.', { exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.1.2.spec.ts	REQ-5.1.2: Inspect selected train and availability	timedOut	getByRole('region', { name: 'Train Information', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed
+REQ-5.3.spec.ts	REQ-5.3: Show consistent payment and running countdown	timedOut	getByText('Seats are locked, Time remained to complete your payment:')		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

@@ -1,0 +1,2 @@
+spec	title	status	category	location	error
+REQ-2.4.spec.ts	REQ-2.4: Archive a note into its separate list	failed	getByRole('region', { name: 'Archived notes', exact: true })		Error: expect(locator).toBeVisible() failed

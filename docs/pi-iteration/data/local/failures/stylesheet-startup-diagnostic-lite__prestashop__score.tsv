@@ -1,0 +1,15 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Browse Men and return with logo	timedOut	getByRole('navigation', { name: 'Global navigation', exact: true }).getByRole('button', { name: /^Logo$/i }).or(getByRol		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-5.1.spec.ts	REQ-5.1: Inspect signed-in customer	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.2.spec.ts	REQ-5.2: Select Home address	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.3.spec.ts	REQ-5.3: Use separate invoice address	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.3.spec.ts	REQ-5.3: Choose Delivery	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.4.spec.ts	REQ-5.4: Choose bank wire and read terms	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.4.spec.ts	REQ-5.4: Require terms before completion	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.5.spec.ts	REQ-5.5: Place order for selected product	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-5.5.spec.ts	REQ-5.5: Inspect completed order and continue shopping	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-6.1.spec.ts	REQ-6.1: Open sign-in entry	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-6.1.spec.ts	REQ-6.1: Reveal password and sign in	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-7.1.spec.ts	REQ-7.1: Inspect account overview	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-7.2.spec.ts	REQ-7.2: View Home address	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.
+REQ-7.2.spec.ts	REQ-7.2: Create Office address	timedOut	getByLabel('Password', { exact: true })		Test timeout of 10000ms exceeded. || Error: locator.fill: Test timeout of 10000ms exceeded.

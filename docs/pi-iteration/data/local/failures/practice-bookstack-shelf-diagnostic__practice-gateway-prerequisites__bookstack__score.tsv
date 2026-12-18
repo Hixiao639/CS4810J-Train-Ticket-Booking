@@ -1,0 +1,2 @@
+spec	title	status	category	location	error
+REQ-8.2.spec.ts	REQ-8.2: Open favorited book	failed	Error: Timeout _ms exceeded while waiting on the predicate		Error: Timeout 10000ms exceeded while waiting on the predicate

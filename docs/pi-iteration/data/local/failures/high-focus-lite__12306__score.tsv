@@ -1,0 +1,9 @@
+spec	title	status	category	location	error
+REQ-1.1.2.spec.ts	REQ-1.1.2: Authenticate by username email and mobile	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.2.spec.ts	REQ-2.1.2: Choose Shanghai using pinyin and Chinese	timedOut	getByRole('heading', { name: 'Top destinations', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.3.spec.ts	REQ-2.1.3: Reject past date	timedOut	getByText('Please choose a departure date from _-_-_ through _-_-_.', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.3.spec.ts	REQ-2.1.3: Reject date beyond sale window	timedOut	getByText('Please choose a departure date from _-_-_ through _-_-_.', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Reject empty From	failed	getByRole('button', { name: 'Beijing (北京)', exact: true })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: 'Beijing (北京)', exact: true }) resolved to 2 elements:
+REQ-2.2.spec.ts	REQ-2.2: Reject empty To	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-5.1.2.spec.ts	REQ-5.1.2: Inspect selected train and availability	timedOut	getByRole('region', { name: 'Train Information', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed
+REQ-5.3.spec.ts	REQ-5.3: Show consistent payment and running countdown	timedOut	getByText('Seats are locked, Time remained to complete your payment:')		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

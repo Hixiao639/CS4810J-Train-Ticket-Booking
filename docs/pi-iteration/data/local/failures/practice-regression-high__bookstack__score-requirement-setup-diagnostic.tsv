@@ -1,0 +1,23 @@
+spec	title	status	category	location	error
+REQ-4.1.spec.ts	REQ-4.1: Show a uniquely identified item	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.2.spec.ts	REQ-4.2: Open from global list	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.4.spec.ts	REQ-4.4: Cancel deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.5.spec.ts	REQ-4.5: Save metadata changes	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.5.spec.ts	REQ-4.5: Cancel metadata changes	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.1.spec.ts	REQ-5.1: Show a uniquely identified item	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.2.spec.ts	REQ-5.2: Open from global list	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.2.spec.ts	REQ-5.2: Open from containing shelf	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.3.spec.ts	REQ-5.3: Save a new book	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.4.spec.ts	REQ-5.4: Save metadata changes	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.4.spec.ts	REQ-5.4: Cancel metadata changes	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.5.spec.ts	REQ-5.5: Confirm deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.5.spec.ts	REQ-5.5: Cancel deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.6.spec.ts	REQ-5.6: Save a book with shelf association	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.1.spec.ts	REQ-6.1: Publish a page	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.1.spec.ts	REQ-6.1: Save an owned recent draft	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.2.spec.ts	REQ-6.2: Confirm draft deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.3.spec.ts	REQ-6.3: Save and open a chapter	failed	Error: Test timeout of _ms exceeded		Error: Test timeout of 10000ms exceeded
+REQ-6.4.spec.ts	REQ-6.4: Read selected page	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.4.spec.ts	REQ-6.4: Reopen page editor	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-8.2.spec.ts	REQ-8.2: Open favorited book	failed	Error: Timeout _ms exceeded while waiting on the predicate		Error: Timeout 10000ms exceeded while waiting on the predicate
+REQ-9.1.spec.ts	REQ-9.1: Open recently published page	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality

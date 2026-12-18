@@ -1,0 +1,46 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 19,
+    "after_passed": 24,
+    "recovered": [
+      [
+        "REQ-4.1.spec.ts",
+        5,
+        5,
+        "REQ-4.1: Inspect cart row and totals",
+        "chromium"
+      ],
+      [
+        "REQ-4.2.spec.ts",
+        5,
+        5,
+        "REQ-4.2: Increase cart quantity",
+        "chromium"
+      ],
+      [
+        "REQ-4.2.spec.ts",
+        11,
+        5,
+        "REQ-4.2: Delete cart product",
+        "chromium"
+      ],
+      [
+        "REQ-4.4.spec.ts",
+        5,
+        5,
+        "REQ-4.4: Edit cart quantity directly",
+        "chromium"
+      ],
+      [
+        "REQ-4.5.spec.ts",
+        5,
+        5,
+        "REQ-4.5: Carry selected variant into cart",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

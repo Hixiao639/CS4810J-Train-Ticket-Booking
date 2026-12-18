@@ -1,0 +1,11 @@
+spec	title	status	category	location	error
+REQ-5.2.spec.ts	REQ-5.2: Open from containing shelf	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.6.spec.ts	REQ-5.6: Save a book with shelf association	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.1.spec.ts	REQ-6.1: Publish a page	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.1.spec.ts	REQ-6.1: Save an owned recent draft	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.2.spec.ts	REQ-6.2: Confirm draft deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.3.spec.ts	REQ-6.3: Save and open a chapter	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.4.spec.ts	REQ-6.4: Read selected page	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-6.4.spec.ts	REQ-6.4: Reopen page editor	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-8.2.spec.ts	REQ-8.2: Open favorited book	failed	Error: Timeout _ms exceeded while waiting on the predicate		Error: Timeout 10000ms exceeded while waiting on the predicate
+REQ-9.1.spec.ts	REQ-9.1: Open recently published page	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality

@@ -1,0 +1,95 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 14,
+    "after_passed": 26,
+    "recovered": [
+      [
+        "REQ-5.1.spec.ts",
+        11,
+        5,
+        "REQ-5.1: Inspect signed-in customer",
+        "chromium"
+      ],
+      [
+        "REQ-5.2.spec.ts",
+        5,
+        5,
+        "REQ-5.2: Select Home address",
+        "chromium"
+      ],
+      [
+        "REQ-5.3.spec.ts",
+        5,
+        5,
+        "REQ-5.3: Use separate invoice address",
+        "chromium"
+      ],
+      [
+        "REQ-5.3.spec.ts",
+        11,
+        5,
+        "REQ-5.3: Choose Delivery",
+        "chromium"
+      ],
+      [
+        "REQ-5.4.spec.ts",
+        5,
+        5,
+        "REQ-5.4: Choose bank wire and read terms",
+        "chromium"
+      ],
+      [
+        "REQ-5.4.spec.ts",
+        13,
+        5,
+        "REQ-5.4: Require terms before completion",
+        "chromium"
+      ],
+      [
+        "REQ-5.5.spec.ts",
+        5,
+        5,
+        "REQ-5.5: Place order for selected product",
+        "chromium"
+      ],
+      [
+        "REQ-6.1.spec.ts",
+        6,
+        5,
+        "REQ-6.1: Open sign-in entry",
+        "chromium"
+      ],
+      [
+        "REQ-6.1.spec.ts",
+        12,
+        5,
+        "REQ-6.1: Reveal password and sign in",
+        "chromium"
+      ],
+      [
+        "REQ-7.1.spec.ts",
+        5,
+        5,
+        "REQ-7.1: Inspect account overview",
+        "chromium"
+      ],
+      [
+        "REQ-7.2.spec.ts",
+        5,
+        5,
+        "REQ-7.2: View Home address",
+        "chromium"
+      ],
+      [
+        "REQ-7.2.spec.ts",
+        10,
+        5,
+        "REQ-7.2: Create Office address",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

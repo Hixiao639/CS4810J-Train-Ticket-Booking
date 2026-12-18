@@ -1,0 +1,2 @@
+spec	title	status	category	location	error
+REQ-5.5.spec.ts	REQ-5.5: Inspect completed order and continue shopping	timedOut	getByRole('region', { name: 'Order details', exact: true }).getByRole('region', { name: 'Total', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

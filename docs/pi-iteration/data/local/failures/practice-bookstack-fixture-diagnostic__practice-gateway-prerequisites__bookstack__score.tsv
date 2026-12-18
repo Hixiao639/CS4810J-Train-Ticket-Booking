@@ -1,0 +1,14 @@
+spec	title	status	category	location	error
+REQ-4.1.spec.ts	REQ-4.1: Show a uniquely identified item	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.2.spec.ts	REQ-4.2: Open from global list	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.3.spec.ts	REQ-4.3: Save a new shelf	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.3.spec.ts	REQ-4.3: Cancel new shelf	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.4.spec.ts	REQ-4.4: Confirm deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.4.spec.ts	REQ-4.4: Cancel deletion	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.5.spec.ts	REQ-4.5: Save metadata changes	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-4.5.spec.ts	REQ-4.5: Cancel metadata changes	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.2.spec.ts	REQ-5.2: Open from containing shelf	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-5.6.spec.ts	REQ-5.6: Save a book with shelf association	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-7.1.spec.ts	REQ-7.1: Record shelf visit	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-7.1.spec.ts	REQ-7.1: Reopen visited shelf	failed	Error: expect(received).toBe(expected) // Object.is equality		Error: expect(received).toBe(expected) // Object.is equality
+REQ-8.2.spec.ts	REQ-8.2: Open favorited book	failed	Error: Timeout _ms exceeded while waiting on the predicate		Error: Timeout 10000ms exceeded while waiting on the predicate

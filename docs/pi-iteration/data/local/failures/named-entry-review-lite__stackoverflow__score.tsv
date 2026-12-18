@@ -1,0 +1,5 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Read without an account	timedOut	getByRole('region', { name: 'Question post', exact: true }).getByRole('button', { name: 'node.js', exact: true }).or(get		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.2.spec.ts	REQ-3.2: Read a published question	timedOut	getByRole('region', { name: 'Question post', exact: true }).getByRole('button', { name: 'node.js', exact: true }).or(get		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Publish with preview and tags	timedOut	getByRole('region', { name: 'Question post', exact: true }).getByRole('button', { name: 'node.js', exact: true }).or(get		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.4.spec.ts	REQ-3.4: Save revision and summary	timedOut	getByRole('region', { name: 'Question post', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed

@@ -1,0 +1,18 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 28,
+    "after_passed": 29,
+    "recovered": [
+      [
+        "REQ-5.5.spec.ts",
+        10,
+        5,
+        "REQ-5.5: Inspect completed order and continue shopping",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

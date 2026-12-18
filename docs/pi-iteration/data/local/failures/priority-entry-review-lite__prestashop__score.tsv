@@ -1,0 +1,16 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Browse Men and return with logo	failed	getByRole('heading', { name: 'Popular Products', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.1.spec.ts	REQ-4.1: Inspect cart row and totals	timedOut	getByRole('row', { name: 'Hummingbird cart t-shirt', exact: true }).getByRole('img', { name: 'Hummingbird cart t-shirt',		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-5.1.spec.ts	REQ-5.1: Inspect signed-in customer	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.2.spec.ts	REQ-5.2: Select Home address	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.3.spec.ts	REQ-5.3: Use separate invoice address	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.3.spec.ts	REQ-5.3: Choose Delivery	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.4.spec.ts	REQ-5.4: Choose bank wire and read terms	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.4.spec.ts	REQ-5.4: Require terms before completion	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.5.spec.ts	REQ-5.5: Place order for selected product	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-5.5.spec.ts	REQ-5.5: Inspect completed order and continue shopping	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-6.1.spec.ts	REQ-6.1: Open sign-in entry	failed	getByRole('button', { name: /^sign in$/i })		Error: expect(locator).toBeVisible() failed
+REQ-6.1.spec.ts	REQ-6.1: Reveal password and sign in	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-7.1.spec.ts	REQ-7.1: Inspect account overview	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-7.2.spec.ts	REQ-7.2: View Home address	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:
+REQ-7.2.spec.ts	REQ-7.2: Create Office address	failed	getByRole('button', { name: /^sign in$/i })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: /^sign in$/i }) resolved to 2 elements:

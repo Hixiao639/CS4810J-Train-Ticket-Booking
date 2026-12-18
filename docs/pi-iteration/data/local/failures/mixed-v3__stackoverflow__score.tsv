@@ -1,0 +1,20 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Read without an account	timedOut	getByRole('region', { name: 'Question post', exact: true }).getByRole('button', { name: 'node.js', exact: true }).or(get		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.spec.ts	REQ-2.1: Sign in and retain session	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Register and automatically sign in	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Reject weak password	timedOut	getByRole('region', { name: 'Sign up', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed
+REQ-3.1.spec.ts	REQ-3.1: Open public Questions listing	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.2.spec.ts	REQ-3.2: Read a published question	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Publish with preview and tags	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Reject missing required fields	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Reject too-short title and body	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.4.spec.ts	REQ-3.4: Save revision and summary	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.5.spec.ts	REQ-3.5: Confirm own question deletion	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.6.spec.ts	REQ-3.6: Apply and remove question upvote	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.7.spec.ts	REQ-3.7: Prevent non-owner question deletion	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-4.1.spec.ts	REQ-4.1: Publish and discover own answer	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-4.2.spec.ts	REQ-4.2: Apply and remove answer upvote	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-4.3.spec.ts	REQ-4.3: Accept and replace definitive solution	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-4.3.spec.ts	REQ-4.3: Prevent non-owner acceptance	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-5.2.spec.ts	REQ-5.2: Publish a question comment	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-5.3.spec.ts	REQ-5.3: Remove comment without confirmation	timedOut	getByRole('region', { name: 'Question feed', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

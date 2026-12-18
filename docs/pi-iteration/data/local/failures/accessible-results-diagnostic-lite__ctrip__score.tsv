@@ -1,0 +1,7 @@
+spec	title	status	category	location	error
+REQ-2.2.spec.ts	REQ-2.2: Choose a popular origin	timedOut	getByLabel('Origin', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveValue(expected) failed
+REQ-2.2.spec.ts	REQ-2.2: Choose destination by pinyin group	timedOut	getByLabel('Destination', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveValue(expected) failed
+REQ-3.1.spec.ts	REQ-3.1: Fill two passengers with corresponding total	timedOut	getByRole('region', { name: 'Selected passengers', exact: true }).getByRole('listitem', { name: /^Record / }).or(getByRo		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveCount(expected) failed
+REQ-3.5.spec.ts	REQ-3.5: Pay with simulated Alipay	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-3.6.spec.ts	REQ-3.6: Remove one selected frequent passenger	timedOut	getByRole('region', { name: 'Selected passengers', exact: true }).getByRole('listitem', { name: /^Record / }).or(getByRo		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveCount(expected) failed
+REQ-4.1.spec.ts	REQ-4.1: Open orders from account menu	timedOut	getByRole('menu').filter({ has: getByRole('link', { name: 'Orders', exact: true }) })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

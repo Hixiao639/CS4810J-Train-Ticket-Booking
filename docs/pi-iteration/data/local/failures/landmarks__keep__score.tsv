@@ -1,0 +1,5 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Open the workspace	timedOut	getByRole('navigation', { name: 'Sidebar', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.4.spec.ts	REQ-2.4: Archive a note into its separate list	timedOut	getByRole('navigation', { name: 'Sidebar', exact: true }).getByRole('button', { name: 'Archived', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-2.4.spec.ts	REQ-2.4: Undo archiving	timedOut	getByRole('navigation', { name: 'Sidebar', exact: true }).getByRole('button', { name: 'Archived', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-2.4.spec.ts	REQ-2.4: Unarchive the selected note	timedOut	getByRole('navigation', { name: 'Sidebar', exact: true }).getByRole('button', { name: 'Archived', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.

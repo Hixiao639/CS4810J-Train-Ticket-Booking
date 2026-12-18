@@ -1,0 +1,2 @@
+spec	title	status	category	location	error
+REQ-3.2.spec.ts	REQ-3.2: Reject quantity exceeding stock	timedOut	getByRole('alert')		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed

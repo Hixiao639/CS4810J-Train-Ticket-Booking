@@ -1,0 +1,4 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Show signed-out entry	timedOut	getByRole('navigation', { name: 'Global navigation', exact: true }).or(getByRole('banner').getByRole('navigation')).or(g		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveCount(expected) failed
+REQ-1.5.spec.ts	REQ-1.5: Decline registration	failed	getByRole('navigation', { name: 'Global navigation', exact: true }).or(getByRole('banner').getByRole('navigation')).or(g		Error: expect(locator).toBeVisible() failed
+REQ-1.8.spec.ts	REQ-1.8: Log out and retain signed-out state	failed	getByRole('navigation', { name: 'Global navigation', exact: true }).or(getByRole('banner').getByRole('navigation')).or(g		Error: expect(locator).toBeVisible() failed

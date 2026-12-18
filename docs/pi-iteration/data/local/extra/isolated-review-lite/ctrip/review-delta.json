@@ -1,0 +1,67 @@
+[
+  {
+    "task": "ctrip",
+    "collected": 50,
+    "before_passed": 24,
+    "after_passed": 32,
+    "recovered": [
+      [
+        "REQ-1.3.spec.ts",
+        7,
+        5,
+        "REQ-1.3: Authenticate by email",
+        "chromium"
+      ],
+      [
+        "REQ-1.3.spec.ts",
+        15,
+        5,
+        "REQ-1.3: Authenticate by username",
+        "chromium"
+      ],
+      [
+        "REQ-1.3.spec.ts",
+        23,
+        5,
+        "REQ-1.3: Authenticate by mobile",
+        "chromium"
+      ],
+      [
+        "REQ-1.4.spec.ts",
+        7,
+        5,
+        "REQ-1.4: Log out and retain signed-out state",
+        "chromium"
+      ],
+      [
+        "REQ-4.2.spec.ts",
+        7,
+        5,
+        "REQ-4.2: Find exact order number",
+        "chromium"
+      ],
+      [
+        "REQ-4.4.spec.ts",
+        7,
+        5,
+        "REQ-4.4: Confirm unpaid order cancellation",
+        "chromium"
+      ],
+      [
+        "REQ-4.5.spec.ts",
+        7,
+        5,
+        "REQ-4.5: Keep an unpaid order when cancellation is declined",
+        "chromium"
+      ],
+      [
+        "REQ-4.6.spec.ts",
+        7,
+        5,
+        "REQ-4.6: Keep order lists scoped to the current account",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

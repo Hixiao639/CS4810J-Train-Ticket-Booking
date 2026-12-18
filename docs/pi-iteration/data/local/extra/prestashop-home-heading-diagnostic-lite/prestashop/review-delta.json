@@ -1,0 +1,25 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 29,
+    "after_passed": 31,
+    "recovered": [
+      [
+        "REQ-1.1.spec.ts",
+        5,
+        5,
+        "REQ-1.1: Browse Men and return with logo",
+        "chromium"
+      ],
+      [
+        "REQ-5.5.spec.ts",
+        10,
+        5,
+        "REQ-5.5: Inspect completed order and continue shopping",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

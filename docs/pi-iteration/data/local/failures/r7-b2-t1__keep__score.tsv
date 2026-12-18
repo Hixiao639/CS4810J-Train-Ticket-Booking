@@ -1,0 +1,4 @@
+spec	title	status	category	location	error
+REQ-2.9.spec.ts	REQ-2.9: Pin an existing note	timedOut	getByRole('region', { name: 'Field ee_d_d_f_e_d_', exact: true }).or(getByRole('group', { name: 'Field ee_d_d_f_e_d_', e		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveCount(expected) failed
+REQ-2.9.spec.ts	REQ-2.9: Unpin an existing note	timedOut	getByRole('region', { name: 'Field c_d_f_c_e_e', exact: true }).or(getByRole('group', { name: 'Field c_d_f_c_e_e', exact		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveCount(expected) failed
+REQ-2.9.spec.ts	REQ-2.9: Create a pinned note	timedOut	getByRole('region', { name: 'Field _ffe_e_e_ab_', exact: true }).or(getByRole('group', { name: 'Field _ffe_e_e_ab_', exa		Test timeout of 10000ms exceeded. || Error: expect(locator).toHaveCount(expected) failed

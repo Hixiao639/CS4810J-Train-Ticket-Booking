@@ -1,0 +1,13 @@
+spec	title	status	category	location	error
+REQ-1.1.2.spec.ts	REQ-1.1.2: Authenticate by username email and mobile	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.3.spec.ts	REQ-2.1.3: Reject past date	timedOut	getByText('Please choose a departure date from _-_-_ through _-_-_.', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.3.spec.ts	REQ-2.1.3: Reject date beyond sale window	timedOut	getByText('Please choose a departure date from _-_-_ through _-_-_.', { exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Show matching trains and preserve criteria	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.2.spec.ts	REQ-2.2: Reject empty From	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Reject empty To	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.4.1.spec.ts	REQ-2.4.1: Change date using date picker	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.5.1.spec.ts	REQ-2.5.1: Toggle Departure Time sorting	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.6.1.spec.ts	REQ-2.6.1: Restrict train type	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.6.1.spec.ts	REQ-2.6.1: Filter Other train types	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-2.6.1.spec.ts	REQ-2.6.1: Restore all train types	failed	Error: Train result needs one distinct train identity in its cells		Error: Train result needs one distinct train identity in its cells
+REQ-5.3.spec.ts	REQ-5.3: Show consistent payment and running countdown	timedOut	getByText('Seats are locked, Time remained to complete your payment:')		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

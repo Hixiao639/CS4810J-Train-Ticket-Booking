@@ -1,0 +1,123 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 14,
+    "after_passed": 30,
+    "recovered": [
+      [
+        "REQ-3.3.spec.ts",
+        17,
+        5,
+        "REQ-3.3: Proceed from confirmation to cart",
+        "chromium"
+      ],
+      [
+        "REQ-4.2.spec.ts",
+        5,
+        5,
+        "REQ-4.2: Increase cart quantity",
+        "chromium"
+      ],
+      [
+        "REQ-4.2.spec.ts",
+        11,
+        5,
+        "REQ-4.2: Delete cart product",
+        "chromium"
+      ],
+      [
+        "REQ-4.3.spec.ts",
+        5,
+        5,
+        "REQ-4.3: Return to browsing",
+        "chromium"
+      ],
+      [
+        "REQ-4.3.spec.ts",
+        11,
+        5,
+        "REQ-4.3: Enter checkout with selected cart",
+        "chromium"
+      ],
+      [
+        "REQ-4.4.spec.ts",
+        5,
+        5,
+        "REQ-4.4: Edit cart quantity directly",
+        "chromium"
+      ],
+      [
+        "REQ-4.5.spec.ts",
+        5,
+        5,
+        "REQ-4.5: Carry selected variant into cart",
+        "chromium"
+      ],
+      [
+        "REQ-5.1.spec.ts",
+        6,
+        5,
+        "REQ-5.1: Start anonymous checkout",
+        "chromium"
+      ],
+      [
+        "REQ-5.1.spec.ts",
+        11,
+        5,
+        "REQ-5.1: Inspect signed-in customer",
+        "chromium"
+      ],
+      [
+        "REQ-5.2.spec.ts",
+        5,
+        5,
+        "REQ-5.2: Select Home address",
+        "chromium"
+      ],
+      [
+        "REQ-5.3.spec.ts",
+        5,
+        5,
+        "REQ-5.3: Use separate invoice address",
+        "chromium"
+      ],
+      [
+        "REQ-5.3.spec.ts",
+        11,
+        5,
+        "REQ-5.3: Choose Delivery",
+        "chromium"
+      ],
+      [
+        "REQ-5.4.spec.ts",
+        5,
+        5,
+        "REQ-5.4: Choose bank wire and read terms",
+        "chromium"
+      ],
+      [
+        "REQ-5.4.spec.ts",
+        13,
+        5,
+        "REQ-5.4: Require terms before completion",
+        "chromium"
+      ],
+      [
+        "REQ-5.5.spec.ts",
+        5,
+        5,
+        "REQ-5.5: Place order for selected product",
+        "chromium"
+      ],
+      [
+        "REQ-5.5.spec.ts",
+        10,
+        5,
+        "REQ-5.5: Inspect completed order and continue shopping",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

@@ -1,0 +1,18 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 29,
+    "after_passed": 30,
+    "recovered": [
+      [
+        "REQ-4.1.spec.ts",
+        5,
+        5,
+        "REQ-4.1: Inspect cart row and totals",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

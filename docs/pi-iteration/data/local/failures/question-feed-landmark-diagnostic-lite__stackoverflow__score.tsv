@@ -1,0 +1,4 @@
+spec	title	status	category	location	error
+REQ-2.2.spec.ts	REQ-2.2: Reject weak password	timedOut	getByRole('region', { name: 'Sign up', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed
+REQ-3.2.spec.ts	REQ-3.2: Read a published question	timedOut	getByText(/^Viewed/)		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-3.4.spec.ts	REQ-3.4: Save revision and summary	timedOut	getByRole('region', { name: 'Question post', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed

@@ -1,0 +1,8 @@
+spec	title	status	category	location	error
+REQ-1.1.2.spec.ts	REQ-1.1.2: Authenticate by username email and mobile	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.3.spec.ts	REQ-2.1.3: Reject past date	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.1.3.spec.ts	REQ-2.1.3: Reject date beyond sale window	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Reject empty From	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Reject empty To	timedOut	getByRole('region', { name: 'Ticket search', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.4.1.spec.ts	REQ-2.4.1: Change date using date picker	failed	getByRole('button', { name: '_-_-_', exact: true })		Error: locator.click: Error: strict mode violation: getByRole('button', { name: '2026-07-22', exact: true }) resolved to 2 elements:
+REQ-5.3.spec.ts	REQ-5.3: Show consistent payment and running countdown	timedOut	getByText('Seats are locked, Time remained to complete your payment:')		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

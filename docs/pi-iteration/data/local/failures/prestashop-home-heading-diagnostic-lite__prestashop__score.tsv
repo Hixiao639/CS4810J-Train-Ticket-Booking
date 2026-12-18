@@ -1,0 +1,2 @@
+spec	title	status	category	location	error
+REQ-4.1.spec.ts	REQ-4.1: Inspect cart row and totals	timedOut	getByRole('row', { name: 'Hummingbird cart t-shirt', exact: true }).getByRole('img', { name: 'Hummingbird cart t-shirt',		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

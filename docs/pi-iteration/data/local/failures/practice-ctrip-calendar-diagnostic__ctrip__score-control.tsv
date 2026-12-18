@@ -1,0 +1,15 @@
+spec	title	status	category	location	error
+REQ-2.10.spec.ts	REQ-2.10: Order by lowest price	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.10.spec.ts	REQ-2.10: Order by highest punctuality	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.10.spec.ts	REQ-2.10: Order by earliest departure	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.11.spec.ts	REQ-2.11: Expand and collapse the selected flight fare	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.12.spec.ts	REQ-2.12: Book JD5162 Economy fare	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.14.spec.ts	REQ-2.14: Recover from an empty flight search	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.3.spec.ts	REQ-2.3: Select a future departure with fare	timedOut	getByRole('dialog').filter({ visible: true }).getByRole('button', { name: /^(?:_-_-_|July _, _)(?=$|[\s,])/ }).or(getByR		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed
+REQ-2.3.spec.ts	REQ-2.3: Disable past departure dates	timedOut	getByRole('dialog').filter({ visible: true }).getByRole('button', { name: /^(?:_-_-_|July _, _)(?=$|[\s,])/ }).or(getByR		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.3.spec.ts	REQ-2.3: Add a four-day return trip	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.3.spec.ts	REQ-2.3: Disable return before departure	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.5.spec.ts	REQ-2.5: Search with children included	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.5.spec.ts	REQ-2.5: Choose Economy preference	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.7.spec.ts	REQ-2.7: Refresh date and cabin on results	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)
+REQ-2.9.spec.ts	REQ-2.9: Compose nonstop and airline filters	failed	Error: expect(received).toBeGreaterThan(expected)		Error: expect(received).toBeGreaterThan(expected)

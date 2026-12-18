@@ -1,0 +1,32 @@
+[
+  {
+    "task": "ctrip",
+    "collected": 50,
+    "before_passed": 30,
+    "after_passed": 33,
+    "recovered": [
+      [
+        "REQ-4.1.spec.ts",
+        7,
+        5,
+        "REQ-4.1: Open orders from account menu",
+        "chromium"
+      ],
+      [
+        "REQ-4.5.spec.ts",
+        7,
+        5,
+        "REQ-4.5: Keep an unpaid order when cancellation is declined",
+        "chromium"
+      ],
+      [
+        "REQ-4.6.spec.ts",
+        7,
+        5,
+        "REQ-4.6: Keep order lists scoped to the current account",
+        "chromium"
+      ]
+    ],
+    "regressed": []
+  }
+]

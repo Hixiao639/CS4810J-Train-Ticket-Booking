@@ -1,0 +1,4 @@
+spec	title	status	category	location	error
+REQ-6.1.spec.ts	REQ-6.1: Save an owned recent draft	failed	Error: Test timeout of _ms exceeded		Error: Test timeout of 10000ms exceeded
+REQ-6.2.spec.ts	REQ-6.2: Confirm draft deletion	failed	Error: Test timeout of _ms exceeded		Error: Test timeout of 10000ms exceeded
+REQ-8.2.spec.ts	REQ-8.2: Open favorited book	failed	Error: Timeout _ms exceeded while waiting on the predicate		Error: Timeout 10000ms exceeded while waiting on the predicate

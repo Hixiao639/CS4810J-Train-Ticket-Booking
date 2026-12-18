@@ -1,0 +1,10 @@
+[
+  {
+    "task": "prestashop",
+    "collected": 32,
+    "before_passed": 12,
+    "after_passed": 12,
+    "recovered": [],
+    "regressed": []
+  }
+]

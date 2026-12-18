@@ -1,0 +1,3 @@
+spec	title	status	category	location	error
+REQ-3.2.spec.ts	REQ-3.2: Read a published question	timedOut	getByText(/^Viewed/)		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-6.1.spec.ts	REQ-6.1: Suggest and search react state	timedOut	getByRole('region', { name: 'Search suggestions', exact: true }).getByRole('button', { name: 'How does React state updat		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

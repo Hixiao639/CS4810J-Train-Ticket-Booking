@@ -1,0 +1,7 @@
+spec	title	status	category	location	error
+REQ-2.3.spec.ts	REQ-2.3: Save a new book	timedOut	getByRole('button', { name: 'Edit', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-2.4.spec.ts	REQ-2.4: Save metadata changes	timedOut	getByRole('button', { name: 'Edit', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-2.4.spec.ts	REQ-2.4: Cancel metadata changes	timedOut	getByRole('button', { name: 'Edit', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-3.1.spec.ts	REQ-3.1: Publish a page	timedOut	getByRole('button', { name: 'New Page', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-3.2.spec.ts	REQ-3.2: Read selected page	timedOut	getByRole('button', { name: 'New Page', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-3.2.spec.ts	REQ-3.2: Reopen page editor	timedOut	getByRole('button', { name: 'New Page', exact: true })		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.

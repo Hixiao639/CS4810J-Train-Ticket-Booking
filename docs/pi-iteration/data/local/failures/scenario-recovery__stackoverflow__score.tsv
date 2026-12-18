@@ -1,0 +1,2 @@
+spec	title	status	category	location	error
+REQ-2.2.spec.ts	REQ-2.2: Reject weak password	timedOut	getByRole('region', { name: 'Sign up', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toContainText(expected) failed

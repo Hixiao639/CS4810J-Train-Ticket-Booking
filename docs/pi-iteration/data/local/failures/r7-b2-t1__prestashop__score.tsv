@@ -1,0 +1,43 @@
+spec	title	status	category	location	error
+REQ-1.4.spec.ts	REQ-1.4: Shop from promotion	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true }).or(getByRole('heading', { name: 'Men', exact: 		Error: expect(locator).toBeVisible() failed
+REQ-1.5.spec.ts	REQ-1.5: Open popular t-shirt	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-2.1.spec.ts	REQ-2.1: Return to parent category	timedOut	getByRole('region', { name: 'Breadcrumb', exact: true }).or(getByRole('group', { name: 'Breadcrumb', exact: true })).or(		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-2.2.spec.ts	REQ-2.2: Inspect card and hover actions	timedOut	"getByRole('region', { name: 'Product Hummingbird detail t-shirt', exact: true }).or(locator('article, li, tr, [role=""art"		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-2.2.spec.ts	REQ-2.2: Open card using keyboard	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.1.spec.ts	REQ-3.1: Inspect selected product	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.2.spec.ts	REQ-3.2: Choose M and White	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.2.spec.ts	REQ-3.2: Adjust and directly enter quantity	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.2.spec.ts	REQ-3.2: Reject quantity exceeding stock	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Add default product	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Continue on same product	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.3.spec.ts	REQ-3.3: Proceed from confirmation to cart	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.4.spec.ts	REQ-3.4: Read description tab	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.4.spec.ts	REQ-3.4: Read details tab	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.5.spec.ts	REQ-3.5: Read existing review	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.5.spec.ts	REQ-3.5: Require sign-in before review	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.5.spec.ts	REQ-3.5: Require sign-in before wishlist	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.6.spec.ts	REQ-3.6: Inspect recommendations and viewing history	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.7.spec.ts	REQ-3.7: Switch product thumbnail image	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.8.spec.ts	REQ-3.8: Open and close enlarged product image	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-3.9.spec.ts	REQ-3.9: Update price and stock for selected variant	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.1.spec.ts	REQ-4.1: Inspect cart row and totals	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.2.spec.ts	REQ-4.2: Increase cart quantity	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.2.spec.ts	REQ-4.2: Delete cart product	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.3.spec.ts	REQ-4.3: Return to browsing	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.3.spec.ts	REQ-4.3: Enter checkout with selected cart	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.4.spec.ts	REQ-4.4: Edit cart quantity directly	failed	getByRole('heading', { name: 'Hummingbird cart t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-4.5.spec.ts	REQ-4.5: Carry selected variant into cart	failed	getByRole('heading', { name: 'Hummingbird detail t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.1.spec.ts	REQ-5.1: Start anonymous checkout	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.1.spec.ts	REQ-5.1: Inspect signed-in customer	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.2.spec.ts	REQ-5.2: Select Home address	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.3.spec.ts	REQ-5.3: Save new checkout address	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.4.spec.ts	REQ-5.4: Use separate invoice address	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.4.spec.ts	REQ-5.4: Choose Delivery	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.5.spec.ts	REQ-5.5: Choose bank wire and read terms	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.5.spec.ts	REQ-5.5: Require terms before completion	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.6.spec.ts	REQ-5.6: Place order for selected product	failed	getByRole('heading', { name: 'Hummingbird order-confirmation t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.6.spec.ts	REQ-5.6: Inspect completed order and continue shopping	failed	getByRole('heading', { name: 'Hummingbird order-complete t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.7.spec.ts	REQ-5.7: Edit shipping address during checkout	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.8.spec.ts	REQ-5.8: Reopen completed shipping step	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-5.9.spec.ts	REQ-5.9: Collapse completed address step and reopen it	failed	getByRole('heading', { name: 'Hummingbird checkout-step t-shirt', exact: true })		Error: expect(locator).toBeVisible() failed
+REQ-7.5.spec.ts	REQ-7.5: Inspect historical order list	timedOut	getByRole('region', { name: 'Total', exact: true }).or(getByRole('group', { name: 'Total', exact: true })).or(getByRole(		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed

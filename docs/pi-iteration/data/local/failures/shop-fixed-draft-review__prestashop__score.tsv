@@ -1,0 +1,5 @@
+spec	title	status	category	location	error
+REQ-1.1.spec.ts	REQ-1.1: Browse Men and return with logo	timedOut	getByRole('navigation', { name: 'Global navigation', exact: true }).getByRole('button', { name: /^Logo$/i }).or(getByRol		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-4.1.spec.ts	REQ-4.1: Inspect cart row and totals	timedOut	getByRole('row', { name: 'Hummingbird cart t-shirt', exact: true }).getByRole('img', { name: 'Hummingbird cart t-shirt',		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
+REQ-4.2.spec.ts	REQ-4.2: Increase cart quantity	timedOut	getByRole('row', { name: 'Hummingbird cart t-shirt', exact: true }).getByRole('button', { name: /^Increase quantity$/i }		Test timeout of 10000ms exceeded. || Error: locator.click: Test timeout of 10000ms exceeded.
+REQ-5.5.spec.ts	REQ-5.5: Inspect completed order and continue shopping	timedOut	getByRole('region', { name: 'Order details', exact: true }).getByRole('region', { name: 'Total', exact: true })		Test timeout of 10000ms exceeded. || Error: expect(locator).toBeVisible() failed
